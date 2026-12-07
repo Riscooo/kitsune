@@ -169,7 +169,13 @@ const lazy = {
   get Sqlite() { return ChromeUtils.importESModule('resource://gre/modules/Sqlite.sys.mjs').Sqlite; },
   get PlacesUtils() { return ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs').PlacesUtils; },
   get AddonManager() { return ChromeUtils.importESModule('resource://gre/modules/AddonManager.sys.mjs').AddonManager; },
-  get MigrationUtils() { return ChromeUtils.importESModule('resource:///modules/MigrationUtils.sys.mjs').MigrationUtils; },
+  // Gecko 157 lo movió a moz-src: (como SessionStore, ver kitsune-spaces); con un Gecko anterior, su dirección de antes.
+  get MigrationUtils() {
+    for (const url of ['moz-src:///browser/components/migration/MigrationUtils.sys.mjs', 'resource:///modules/MigrationUtils.sys.mjs']) {
+      try { return ChromeUtils.importESModule(url).MigrationUtils; } catch { /* la siguiente */ }
+    }
+    throw Error('Kitsune: no se encuentra MigrationUtils de Gecko');
+  },
   get spaces() { return ChromeUtils.importESModule('chrome://browser/content/kitsune-spaces.sys.mjs'); },
 };
 const exists = async path => { try { return (await IOUtils.stat(path)).type === 'regular'; } catch { return false; } };

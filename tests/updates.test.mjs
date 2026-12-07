@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { compareReleases, newerRelease, platformFor, releaseLabel, productDownloads, shouldAsk, FIRST_CHECK_MS, CHECK_EVERY_MS, RETRY_MS } from '../install/native/kitsune-updates.sys.mjs'
-import { CLAVES, MARCA_FIRMA, firmaBuena, expectedSha256, hex, linuxPackage, platformOf, releasePackage, windowsScript, windowsAdminScript, windowsAdminParameters } from '../install/native/kitsune-updater.sys.mjs'
+import fs from 'node:fs'
+import { compareReleases, newerRelease, platformFor, releaseLabel, productDownloads, shouldAsk, FIRST_CHECK_MS, CHECK_EVERY_MS, RETRY_MS, AFTER_WAKE_MS, AFTER_NETWORK_MS, WAKE_TOPICS, delayAfter } from '../install/native/kitsune-updates.sys.mjs'
+import { CLAVES, MARCA_FIRMA, firmaBuena, expectedSha256, hex, linuxPackage, platformOf, releasePackage, windowsScript, windowsAdminScript, windowsAdminParameters, windowsNoticeScript, triedState, INSTALLING_MS } from '../install/native/kitsune-updater.sys.mjs'
 
 test('releases order betas before the final version and compare numbers, not text', () => {
   assert.equal(compareReleases('0.7.0-beta.3', '0.7.0-beta.2'), 1)
@@ -132,14 +133,20 @@ test('Windows installs the new version in the same folder once Kitsune has reall
   assert.ok(!/\n/.test(script.replaceAll('\r\n', '')), 'líneas de Windows')
   const wait = lines.findIndex(line => line.startsWith('tasklist /FI "PID eq %KITSUNE_ACTUALIZAR_PID%" /FI "IMAGENAME eq %KITSUNE_ACTUALIZAR_IMAGEN%"'))
   const install = lines.findIndex(line => line.startsWith('"%~dp0Kitsune-0.8.0-beta.5-Windows-x64.exe" /S '))
-  const reopen = lines.findIndex(line => line.startsWith('if "%KITSUNE_ACTUALIZAR_REABRIR%"=="1" start "" "%KITSUNE_ACTUALIZAR_EXE%"'))
+  const reopen = lines.indexOf('start "" "%KITSUNE_ACTUALIZAR_EXE%"')
   assert.ok(wait > 0 && install > wait && reopen > install, script)
   // Si Kitsune no se cierra en 2 minutos, no se instala nada (el instalador lo dejaría a medias hasta reiniciar).
-  assert.ok(lines.slice(0, install).includes('if %vueltas% geq 120 exit /b 1'), script)
+  assert.ok(lines.slice(0, install).includes('if %vueltas% geq 120 goto tarde'), script)
+  assert.deepEqual(lines.slice(lines.indexOf(':tarde'), lines.indexOf(':tarde') + 3), [':tarde', '>"%~dp0hecho.txt" echo tarde', 'exit /b 1'])
   // En su carpeta (y así solo pide permiso de administrador si hace falta), sin volver a poner accesos quitados.
   assert.match(lines[install], / \/InstallDirectoryPath="%KITSUNE_ACTUALIZAR_CARPETA%" /)
   assert.match(lines[install], / \/DesktopShortcut=false \/TaskbarShortcut=false$/)
   for (const bad of ['x.exe" & calc & "', '..\\otro.exe', 'Kitsune.msi', '', null]) assert.equal(windowsScript(bad), null, bad)
+  // Antes de instalar, ningún Kitsune de su carpeta abierto (07-12: uno que se apartaba aún tenía archivos en uso).
+  const still = lines.indexOf('if errorlevel 3 if not errorlevel 4 goto espera')
+  assert.ok(still > wait && still < install, script)
+  assert.equal(lines[still - 1], String.raw`"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -Command "$n = [IO.Path]::GetFileNameWithoutExtension($env:KITSUNE_ACTUALIZAR_IMAGEN); $c = $env:KITSUNE_ACTUALIZAR_CARPETA.TrimEnd('\') + '\'; if (@(Get-Process -Name $n -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($c, [StringComparison]::OrdinalIgnoreCase) }).Count) { exit 3 }" >nul 2>nul`)
+  assert.ok(!lines.includes('ping -n 4 127.0.0.1 >nul'), 'sin esperas a ciegas')
 })
 
 test('if the first look does not reach the web, another one comes a minute later, not a quarter of an hour (12-11)', () => {
@@ -152,10 +159,10 @@ test('Windows in C:\\Program Files: the elevated script installs, the plain one 
   const jump = plain.indexOf('if "%KITSUNE_ACTUALIZAR_ADMIN%"=="1" goto administrador')
   const install = plain.findIndex(line => line.startsWith(`"%~dp0${file}" /S `))
   const wait = plain.indexOf('if exist "%~dp0hecho.txt" goto reabrir')
-  const reopen = plain.findIndex(line => line.startsWith('if "%KITSUNE_ACTUALIZAR_REABRIR%"=="1" start '))
+  const reopen = plain.indexOf('if "%KITSUNE_ACTUALIZAR_REABRIR%"=="1" goto abrir')
   // Con permiso de administrador, la copia sin permiso no instala nada: espera a hecho.txt y vuelve a abrir.
   assert.ok(jump > 0 && install > jump && wait > install && reopen > wait, plain.join('\n'))
-  assert.ok(plain.slice(jump, install).includes('ping -n 4 127.0.0.1 >nul'))
+  assert.ok(plain.slice(jump, install).includes('if errorlevel 3 if not errorlevel 4 goto espera'), plain.join('\n'))
   assert.ok(plain.slice(wait).includes('if %vueltas% lss 600 goto instalando'))
 
   const admin = windowsAdminScript(file)
@@ -167,6 +174,15 @@ test('Windows in C:\\Program Files: the elevated script installs, the plain one 
   const run = lines.findIndex(line => line.startsWith(`"%~dp0${file}" /S /InstallDirectoryPath="%~3" `))
   const done = lines.indexOf('>"%~dp0hecho.txt" echo %errorlevel%')
   assert.ok(waitPid > 0 && run > waitPid && done > run, admin)
+  // Y a que no quede ningún Kitsune de su carpeta (la carpeta y el nombre, por su propio entorno).
+  const still = lines.indexOf('if errorlevel 3 if not errorlevel 4 goto espera')
+  assert.ok(still > waitPid && still < run, admin)
+  assert.match(lines[still - 1], /\$env:KITSUNE_IMAGEN\b.*\$env:KITSUNE_CARPETA\b/)
+  assert.deepEqual(lines.slice(1, 3), ['set "KITSUNE_IMAGEN=%~2"', 'set "KITSUNE_CARPETA=%~3"'])
+  // Si Kitsune no se cerró, «tarde» y no el código de la última orden (que era un 0: parecía instalada).
+  assert.ok(lines.slice(0, run).includes('if %vueltas% geq 120 goto tarde'), admin)
+  assert.equal(lines[lines.indexOf(':tarde') + 1], '>"%~dp0hecho.txt" echo tarde')
+  assert.ok(lines.indexOf(':tarde') > done && lines.slice(done, lines.indexOf(':tarde')).includes('exit /b'), admin)
   // Nunca vuelve a abrir Kitsune: sería como administrador.
   assert.ok(!/start ""/.test(admin), admin)
   for (const bad of ['x.exe" & calc & "', '..\\otro.exe', '', null]) assert.equal(windowsAdminScript(bad), null, bad)
@@ -177,4 +193,64 @@ test('Windows in C:\\Program Files: the elevated script installs, the plain one 
   assert.equal(windowsAdminParameters(script, 4321, 'kitsune.exe', 'C:\\Kitsune 100%x%'), null)
   assert.equal(windowsAdminParameters(script, '4321 & calc', 'kitsune.exe', 'C:\\Program Files\\Kitsune Zero'), null)
   assert.equal(windowsAdminParameters(script, 4321, 'kitsune".exe', 'C:\\Program Files\\Kitsune Zero'), null)
+})
+
+test('after waking the computer or getting the network back, it looks again within seconds (Risco, 24-11)', () => {
+  assert.deepEqual([...WAKE_TOPICS], ['wake_notification', 'network:offline-status-changed', 'network:link-status-changed'])
+  assert.equal(delayAfter('wake_notification', null), AFTER_WAKE_MS)
+  assert.equal(delayAfter('network:offline-status-changed', 'online'), AFTER_NETWORK_MS)
+  assert.equal(delayAfter('network:link-status-changed', 'up'), AFTER_NETWORK_MS)
+  assert.equal(delayAfter('network:link-status-changed', 'changed'), AFTER_NETWORK_MS)
+  for (const [topic, data] of [['network:offline-status-changed', 'offline'], ['network:link-status-changed', 'down'], ['sleep_notification', null], ['quit-application', null]])
+    assert.equal(delayAfter(topic, data), null, topic + ' ' + data)
+  // Al despertar, la wifi tardó 5 s en conectar (24-11): antes de un minuto, y sin esperar al cuarto de hora.
+  assert.ok(AFTER_WAKE_MS >= 3000 && AFTER_WAKE_MS < RETRY_MS && RETRY_MS < CHECK_EVERY_MS)
+})
+
+test('Windows: a Kitsune opened while another one installs knows whether it is done, still going or failed (24-11)', () => {
+  const minute = 60 * 1000
+  assert.equal(triedState({ done: '0\r\n', age: 20000 }), 'installed')
+  assert.equal(triedState({ done: '0', age: 20000, startedAfterDone: true }), 'failed', 'abierto después y sigue siendo el viejo')
+  for (const done of ['1', '2\r\n', 'tarde', '']) assert.equal(triedState({ done, age: 20000 }), 'failed', done)
+  assert.equal(triedState({ done: null, age: 13000 }), 'installing')
+  assert.equal(triedState({ done: null, age: INSTALLING_MS - 1 }), 'installing')
+  assert.equal(triedState({ done: null, age: INSTALLING_MS }), 'waiting', 'ya no se aparta: el instalador puede haberse colgado')
+  assert.equal(triedState({ done: null, age: 9 * minute }), 'waiting')
+  assert.equal(triedState({ done: null, age: 10 * minute }), 'failed')
+  assert.equal(triedState({ done: null, age: NaN }), 'failed')
+  assert.ok(INSTALLING_MS >= 2 * minute && INSTALLING_MS <= 5 * minute)
+})
+
+test('Windows: whoever stepped aside is reopened after installing; the elevated script never reopens anything', () => {
+  const lines = windowsScript('Kitsune-Zero-0.8.0-beta.10-Windows-x64.exe').split('\r\n')
+  const done = lines.indexOf('>"%~dp0hecho.txt" echo %errorlevel%')
+  const install = lines.findIndex(line => line.startsWith('"%~dp0Kitsune-Zero-0.8.0-beta.10-Windows-x64.exe" /S '))
+  const asked = lines.indexOf('if exist "%~dp0reabrir.txt" goto abrir')
+  // hecho.txt antes de mirar reabrir.txt: quien se aparta escribe reabrir.txt y luego mira hecho.txt (ver stepAside).
+  assert.ok(install > 0 && done === install + 1 && asked > done, lines.join('\n'))
+  assert.equal(lines[asked - 1], 'if "%KITSUNE_ACTUALIZAR_REABRIR%"=="1" goto abrir')
+  assert.deepEqual(lines.slice(asked + 1, asked + 4), ['exit /b 0', ':abrir', 'start "" "%KITSUNE_ACTUALIZAR_EXE%"'])
+})
+
+test('Windows: the «Installing…» window is plain ASCII PowerShell, gets its words from the environment and goes away by itself', () => {
+  const script = windowsNoticeScript()
+  assert.ok(!/[^\x00-\x7f]/.test(script), 'un .ps1 sin BOM se lee en la página de códigos de Windows: solo ASCII')
+  for (const name of ['CARPETA', 'ICONO', 'TITULO', 'TEXTO', 'NOTA', 'LISTO', 'FALLO', 'FALLO_NOTA']) assert.ok(script.includes(`$env:KITSUNE_AVISO_${name}`), name)
+  assert.match(script, /Mutex\(\$false, 'Local\\KitsuneInstalando'\)/)
+  assert.match(script, /if \(-not \(Test-Path -LiteralPath \$carpeta\)\) \{ \$f\.Close\(\); return \}/)
+  assert.match(script, /TotalMinutes -gt 5/)
+  assert.match(script, /hecho\.txt/)
+})
+
+test('Windows: every process launch passes the argument count, and closing never waits for anything', () => {
+  const source = fs.readFileSync(new URL('../install/native/kitsune-updater.sys.mjs', import.meta.url), 'utf8')
+  // Sin el número de argumentos, runw lanza NS_ERROR_XPC_NOT_ENOUGH_ARGS: así actualizar.cmd no se lanzó nunca hasta la beta 9.
+  const calls = [...source.matchAll(/\.runw?\(([^;]*)\);/g)].map(m => m[1])
+  assert.ok(calls.length >= 1)
+  for (const args of calls) assert.match(args, /,\s*args\.length\s*$/, args)
+  // Al cerrarse (installWindowsNow), nada que esperar: lo que haga falta se deja hecho antes (prepareWindows).
+  const now = source.slice(source.indexOf('function installWindowsNow('), source.indexOf('export const KitsuneUpdater'))
+  assert.ok(now.length > 200)
+  assert.doesNotMatch(now, /\bawait\b|IOUtils/)
+  assert.match(source, /addBlocker\('Kitsune: instalar la versión nueva',\s*\n?\s*\(\) => \(platform\(\) === 'windows' \? installWindowsSafely\(folder\)/)
 })
