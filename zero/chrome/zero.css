@@ -2606,6 +2606,79 @@
 #zero-estudio .ze-quitar:hover { opacity: 1 !important; background: var(--zero-piece-hover); }
 #zero-estudio .ze-quitar::before { content: ""; width: 11px; height: 11px; background: currentColor; mask: url("chrome://global/skin/icons/close.svg") center / contain no-repeat; }
 #zero-estudio :is(.ze-ir, .ze-quitar):focus-visible { outline: 2px solid #3a8f74; outline-offset: -2px; border-radius: 10px; }
+
+/* Los sonidos de fondo, estudiando (Risco, 07-12: «más accesibles, más claro para ese modo»): una pastilla debajo de los modos,
+   con un botón como los suyos (una nube con lluvia; azul de estudio mientras suenan), y su panel al lado. Fuera del estudio, nada. */
+:root:not([zero-estudio]) :is(#zero-ambiente-pill, #zero-ambiente) { display: none !important; }
+#zero-dock > #zero-ambiente-pill { padding: 5px; }
+.zero-ambiente-boton {
+  appearance: none; box-sizing: border-box; width: 26px; height: 26px; min-width: 0; margin: 0; padding: 0; border: none; border-radius: 50%;
+  display: grid; place-items: center; cursor: pointer; color: #fff; background-color: rgba(255, 255, 255, .1);
+  box-shadow: var(--zero-glass-button);
+  transition: background-color var(--zero-t-fade) var(--zero-soft), color var(--zero-t-fade) var(--zero-soft), scale 200ms var(--zero-calm);
+}
+.zero-ambiente-boton:is(:hover, [aria-expanded="true"]) { background-color: rgba(255, 255, 255, .16); }
+.zero-ambiente-boton:active { scale: .92; }
+.zero-ambiente-boton:focus-visible { outline: 2px solid rgba(255, 255, 255, .9); outline-offset: 1px; }
+.zero-ambiente-boton[on] { color: #1d2321; background-color: #9db8ff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3), inset 0 -1px 2px rgba(0, 0, 0, .12); }
+:root[zero-frame-ink] .zero-ambiente-boton:not([on]) { color: #1d2321; background-color: rgba(29, 35, 33, .06); }
+:root[zero][zero-variant="sobrio"] .zero-ambiente-boton:not([on]) { color: var(--zero-piece-text); background-color: transparent; }
+:root[zero][zero-variant="sobrio"] .zero-ambiente-boton:not([on]):hover { background-color: var(--zero-piece-hover); }
+.zero-ambiente-icono {
+  width: 15px; height: 15px; background-color: currentColor; opacity: .8;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.6 10h6.9a2.6 2.6 0 0 0 .2-5.2A3.6 3.6 0 0 0 4.9 5.2 2.4 2.4 0 0 0 4.6 10z'/%3E%3Cpath d='M5.6 12.2l-.5 1.4M8.3 12.2l-.5 1.4M11 12.2l-.5 1.4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.zero-ambiente-boton:is(:hover, [on]) .zero-ambiente-icono { opacity: 1; }
+
+#zero-ambiente {
+  position: fixed; z-index: 9; box-sizing: border-box; width: 280px; padding: 12px 12px 10px; border-radius: 18px;
+  color: var(--zero-piece-text); font: 500 12.5px system-ui, sans-serif;
+  background: var(--zero-sheet);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 24px 60px rgba(0, 0, 0, .38), 0 0 0 .5px rgba(0, 0, 0, .45);
+  opacity: 0; scale: .96; translate: -6px 0; transform-origin: left center; pointer-events: none; visibility: hidden;
+  transition: opacity 200ms var(--zero-soft), scale 260ms var(--zero-calm), translate 260ms var(--zero-calm), visibility 0s linear 200ms;
+  -moz-window-dragging: no-drag;
+}
+:root[zero-frame-ink] #zero-ambiente { box-shadow: inset 0 1px 0 #fff, 0 24px 60px rgba(18, 22, 28, .16), 0 0 0 .5px rgba(18, 22, 28, .12); }
+#zero-ambiente[open] { opacity: 1; scale: 1; translate: 0 0; pointer-events: auto; visibility: visible; transition-delay: 0s; }
+#zero-ambiente header { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 8px; }
+#zero-ambiente h4 { margin: 0; font: 600 14px system-ui, sans-serif; }
+#zero-ambiente button { appearance: none; margin: 0; border: none; color: inherit; font: inherit; cursor: pointer; }
+#zero-ambiente .za-poner {
+  min-width: 64px; height: 28px; padding: 0 14px; border-radius: 999px; font: 650 12px system-ui, sans-serif;
+  background: #9db8ff; color: #1d2321; transition: background-color 200ms var(--zero-soft);
+}
+#zero-ambiente .za-poner:hover { background: #b6caff; }
+#zero-ambiente .za-poner[on] { background: var(--zero-piece-hover); color: inherit; }
+#zero-ambiente .za-poner[on]:hover { background: rgba(127, 127, 127, .24); }
+#zero-ambiente .za-poner:focus-visible { outline: 2px solid #3a8f74; outline-offset: 2px; }
+#zero-ambiente .za-capas { display: flex; flex-direction: column; gap: 1px; }
+#zero-ambiente .za-capa { display: flex; align-items: center; gap: 10px; padding: 3px 8px; border-radius: 10px; transition: background-color 200ms var(--zero-soft); }
+#zero-ambiente .za-capa:hover { background: var(--zero-piece-hover); }
+#zero-ambiente .za-nombre { flex: 0 0 72px; color: var(--zero-piece-quiet); transition: color 200ms var(--zero-soft); }
+#zero-ambiente .za-capa[suena] .za-nombre { color: inherit; font-weight: 600; }
+#zero-ambiente .zero-slider { appearance: none; flex: 1; min-width: 0; height: 22px; margin: 0; background: transparent; cursor: pointer; }
+#zero-ambiente .zero-slider::-moz-range-track { height: 4px; border-radius: 999px; background: rgba(127, 127, 127, .3); }
+#zero-ambiente .zero-slider::-moz-range-progress { height: 4px; border-radius: 999px; background: currentColor; opacity: .45; }
+#zero-ambiente .za-capa[suena] .zero-slider::-moz-range-progress { background: #9db8ff; opacity: 1; }
+:root[zero-frame-ink] #zero-ambiente .za-capa[suena] .zero-slider::-moz-range-progress { background: #5b7fd6; }
+#zero-ambiente .zero-slider::-moz-range-thumb { width: 14px; height: 14px; border: none; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .35), 0 0 0 .5px rgba(0, 0, 0, .1); transition: transform 200ms var(--zero-calm); }
+#zero-ambiente .zero-slider:active::-moz-range-thumb { transform: scale(1.15); }
+#zero-ambiente .zero-slider:focus-visible { outline: 2px solid #3a8f74; outline-offset: 2px; border-radius: 999px; }
+#zero-ambiente .za-descanso { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 8px 2px 0; padding: 9px 6px 0; border-top: 1px solid var(--zero-piece-hover); color: var(--zero-piece-quiet); }
+#zero-ambiente .zero-switch {
+  position: relative; flex: none; box-sizing: border-box; width: 34px; height: 20px; min-width: 0; padding: 0; border-radius: 999px;
+  background: rgba(127, 127, 127, .3); transition: background-color 360ms var(--zero-soft);
+}
+#zero-ambiente .zero-switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 999px;
+  background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform 420ms var(--zero-calm);
+}
+#zero-ambiente .zero-switch[on] { background: #3a8f74; }
+#zero-ambiente .zero-switch[on]::after { transform: translateX(14px); }
+#zero-ambiente .zero-switch:focus-visible { outline: 2px solid #3a8f74; outline-offset: 2px; }
+/* Con «reducir movimiento» (el Windows de Risco), el panel solo se funde: sin crecer ni deslizarse. */
+@media (prefers-reduced-motion: reduce) { #zero-ambiente { scale: 1; translate: none; } .zero-ambiente-boton:active { scale: 1; } }
 /* El primer arranque: una tarjeta junto a lo que cuenta, y un aro alrededor. */
 #zero-bienvenida { position: fixed; inset: 0; z-index: 15; pointer-events: none; opacity: 0; transition: opacity 300ms var(--zero-soft); }
 #zero-bienvenida[open] { opacity: 1; }

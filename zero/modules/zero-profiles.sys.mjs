@@ -13,8 +13,8 @@
  * Va en Windows, macOS y Linux.
  *
  * Cada perfil tiene sus dos modos y cada modo guarda su configuración (pomodoro y sus tiempos, silencio y
- * webs vetadas, sonidos): de serie, currar enciende pomodoro y silencio y chill los apaga; lo que se cambia
- * estando en un modo se queda en ese modo. Al cambiar de perfil se pone el suyo.
+ * webs vetadas, sonidos): de serie, currar y estudio encienden pomodoro y silencio y chill los apaga; lo que se
+ * cambia estando en un modo se queda en ese modo. Al cambiar de perfil se pone el suyo.
  *
  * El tercero, «Estudio» (Risco, 23-11), además guarda sus páginas: zero-estudio. Otro clic en él las enseña.
  *
@@ -33,8 +33,9 @@ const KEYS = Object.freeze([PREFS.pomodoro, PREFS.pomodoroPreset, PREFS.silence,
 const DEFAULTS = Object.freeze({
   work: { [PREFS.pomodoro]: true, [PREFS.silence]: true, [PREFS.sounds]: false },
   chill: { [PREFS.pomodoro]: false, [PREFS.silence]: false, [PREFS.sounds]: false },
-  // Estudio (Risco, 23-11): en silencio y con sus páginas (zero-estudio); el pomodoro, si se enciende.
-  study: { [PREFS.pomodoro]: false, [PREFS.silence]: true, [PREFS.sounds]: false },
+  // Estudio (Risco, 23-11): en silencio y con sus páginas (zero-estudio). Con el pomodoro de serie (Risco, 07-12: «no tiene
+  // sentido que en el modo estudio no haya pomodoro»); los sonidos, a mano, con su botón (zero-sounds).
+  study: { [PREFS.pomodoro]: true, [PREFS.silence]: true, [PREFS.sounds]: false },
 });
 const state = new WeakMap();
 // Como los espacios de Kitsune: sus seis tintas, hasta nueve y unos iconos a mano (o su inicial).

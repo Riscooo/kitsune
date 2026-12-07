@@ -40,7 +40,13 @@ Pruebas: `tests/zero_{notas,reparto,estudio,stats,spotify}.test.mjs` y, con el m
 
 - Cada perfil tiene el suyo. Cada pestaña del estudio lleva su id en la sesión de Gecko (`kitsuneZeroEstudio`) y la lista va en el
   cofre, con su historial y por dónde iba la página (sin formularios ni almacenamiento de la web).
-- Cerrada con la ×, queda apuntada y vuelve. Se va solo si se quita del estudio. Los resultados de un buscador no vuelven.
+- Desde el 07-12 (Risco: «la gracia es que cierre el navegador y cuando abra en modo estudio, se reabra esa página; si cierro esa
+  página, y no el navegador, que no se abra otra vez»): **cerrar Kitsune o la ventana** las deja apuntadas y vuelven al entrar;
+  **cerrar una pestaña** (la ×, «Cerrar otras pestañas»…) la quita del estudio. Gecko no cierra las pestañas una a una al cerrar la
+  ventana; por si acaso, desde `SSWindowClosing` ya no se olvida nada, ni al apagarse Kitsune, ni con una pestaña que se lleva a
+  otra ventana (`TabClose` con `adoptedBy`). Ctrl+Mayús+T la devuelve, ya en el estudio.
+- Estudiando, el pomodoro va encendido de serie (como en Currar) y los sonidos de fondo tienen su pastilla, debajo de los modos
+  (`zero-sounds`): ponerlos o pararlos, el nivel de cada uno y si se paran en el descanso. Fuera del estudio no se ve.
 - Con la privacidad en Estricto, al cerrar se borran las cookies: vuelven las páginas, pero puede haber que iniciar sesión.
 - Desde Gecko 159, cerrar la última pestaña visible cierra la ventana aunque haya otras escondidas; `sinCerrarLaVentana` abre una
   nueva antes. Arregla también los perfiles.

@@ -4,7 +4,8 @@
  * que siempre que cierres y vuelvas a abrir, que vuelvan a estar las páginas abiertas de antes de la sesión de estudio».
  *
  * Cada perfil (espacio) tiene su estudio: { v: 1, espacios: { id: [{ id, url, titulo, estado?, abierta }] } }. Una página que
- * se cierra se queda apuntada (abierta: false) y vuelve la próxima vez; solo se va si se quita del estudio.
+ * deja de estar abierta porque se cierra Kitsune (o su ventana) se queda apuntada (abierta: false) y vuelve la próxima vez. La
+ * que se cierra ella sola (Risco, 07-12: con la ×) se quita, igual que la que se saca del estudio: lo hace zero-estudio.sys.mjs.
  */
 export const MAXIMO = 60;
 const ID = /^[a-z0-9-]{6,40}$/;
