@@ -1,4 +1,4 @@
-# El bloc, el rotulador, el modo Estudio y Spotify
+# El bloc, el rotulador, el modo Estudio, Spotify y las plataformas de vídeo
 
 Lo pidió Risco el 23-11-2026: un bloc de notas «ultra privado… rollo que sea algo en local», que la web, la IA y el bloc se
 repartan solos, un modo Estudio cuyas páginas vuelvan aunque se cierren, un subrayador, unas estadísticas a toda la pantalla con
@@ -15,6 +15,7 @@ logros y que Spotify funcione sin pagar. Todo «clean, y no sobresaturar a la ge
 | El modo Estudio | `zero-estudio.mjs` | `zero-estudio.sys.mjs` (el botón, en `zero-profiles`) |
 | Estadísticas y logros | `zero-stats.mjs`, `zero-logros.mjs` | `zero-stats.sys.mjs` |
 | Spotify | `zero-spotify.mjs` | `zero-spotify.sys.mjs`, `zero-spotify-child.sys.mjs`, `zero-spotify-app.sys.mjs` y su `.ps1` |
+| Netflix, Prime Video, Disney+ y Max | `zero-video.mjs` | `zero-video.sys.mjs`, `zero-video-child.sys.mjs` |
 
 Pruebas: `tests/zero_{notas,reparto,estudio,stats,spotify}.test.mjs` y, con el motor de verdad en Windows,
 `node tests/windows/zero_estudio_native.mjs --motor <carpeta> [--spotify] [--claro]`.
@@ -80,3 +81,25 @@ Lo único que haría sonar la web sola es la licencia de Widevine, que da Google
 Firefox: sería hacerse pasar por él ante Google, no se puede distribuir y se rompe con cada Gecko.
 
 Rareza: `Subprocess` de Gecko con `stderr: 'ignore'` no arranca el proceso en Windows; se lee y se tira.
+
+## Netflix, Prime Video, Disney+ y Max en Windows (07-12-2026)
+
+Risco: «haz algo para que se pueda ver Netflix, Prime Video, Disney Plus y etc.». Es el mismo problema que Spotify: en Windows dan
+Widevine solo con la firma de Google (VMP). Pero, a diferencia de Spotify, estas webs sí sirven **PlayReady** (la DRM de Windows, la de
+Edge). `zero-video` (+ `zero-video-child`, `zero-video.mjs`):
+
+1. Gecko solo da PlayReady a las webs de la lista de Mozilla (`mfcdm-origins-list` en Remote Settings: Netflix y Canal+ permitidas,
+   Hulu y ORF vetadas), con `media.eme.mfcdm.origin-filter.enabled` = 4. Medido en Gecko 159.0.1: con **1**, solo las de la lista
+   (Netflix); con **2**, todas menos las vetadas; con 0, todas. Kitsune pone 2 en la rama de serie.
+2. En esas cuatro webs (y sus marcos), `requestMediaKeySystemAccess` dice que no hay Widevine: sus reproductores eligen PlayReady.
+   Las demás webs siguen con Widevine. `kitsune.zero.video.playready` = false lo deja como Gecko.
+
+Medido el 07-12 en el ordenador de Risco (RTX 5070): PlayReady de software (`.recommendation`, SL2000) y de hardware
+(`.recommendation.3000`, SL3000, la del HD y el 4K) crean sus claves; con el servidor de pruebas de Microsoft la licencia entra
+(`usable`) y su vídeo de prueba se reproduce con los dos (10 s, unos 260 cuadros, ninguno perdido). El de Axinom da la licencia, pero
+Windows no la acepta (`UpdateSession` falla): es cosa de esa licencia, no del motor. Prueba: `node tests/windows/zero_video_native.mjs
+--motor <carpeta> [--red]`.
+
+**Falta comprobar con cuentas de verdad** que cada plataforma, al no ver Widevine, elige PlayReady con un Firefox (Netflix lo hace en
+Firefox desde la 132; de Prime Video y Disney+ no hay nada publicado). Si alguna no lo hiciera, lo siguiente sería mirar qué le pide
+al navegador antes de elegir.

@@ -29,6 +29,7 @@ import * as glass from './zero-glass.sys.mjs';
 import * as stats from './zero-stats.sys.mjs';
 import * as asistente from './zero-asistente.sys.mjs';
 import * as spotify from './zero-spotify.sys.mjs';
+import * as video from './zero-video.sys.mjs';
 import * as reparto from './zero-reparto.sys.mjs';
 import * as notas from './zero-notas.sys.mjs';
 import * as rotulador from './zero-rotulador.sys.mjs';
@@ -205,6 +206,8 @@ export const Zero = {
     frame.warm(h);
     // Antes de que se abra ninguna web: Spotify en Windows, con la DRM de Windows.
     try { spotify.start(h); } catch (error) { console.error('Kitsune Zero: Spotify', error); }
+    // Y Netflix, Prime Video, Disney+ y Max, con la DRM de Windows.
+    try { video.start(); } catch (error) { console.error('Kitsune Zero: series y películas', error); }
   },
   decorate: win => decorate(win),
   toggle: (win, on) => toggle(win, on),
