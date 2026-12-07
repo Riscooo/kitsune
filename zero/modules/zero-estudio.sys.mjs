@@ -3,9 +3,10 @@
  * El modo lo pone zero-profiles (el libro, junto al maletín y la luna). Aquí:
  * - Al entrar, lo que había abierto se aparta (se queda como estaba, sin recargar) y vuelven las páginas del estudio de ese
  *   perfil, con su historial y por donde ibas. Al salir, al revés.
- * - Cada página que se abre estudiando queda apuntada, cifrada, en el perfil. Aunque se cierre la pestaña, la ventana o
- *   Kitsune, vuelve la próxima vez. Para quitarla de verdad: el panel del estudio (otro clic en el libro) o el clic derecho
- *   en la pestaña.
+ * - Cada página que se abre estudiando queda apuntada, cifrada, en el perfil. Si se cierra Kitsune (o la ventana), vuelve la
+ *   próxima vez que se entre en Estudio. Si se cierra ella (con la ×), se va: no vuelve (Risco, 07-12: «si cierro esa página, y
+ *   no el navegador, quiero que no se abra otra vez»). Ctrl+Mayús+T la devuelve, ya en el estudio.
+ * - Para sacarla del estudio sin cerrarla: el panel del estudio (otro clic en el libro) o el clic derecho en la pestaña.
  * - Al entrar se abre el bloc, si es lo que se dejó abierto la última vez.
  */
 import { prefName, PREFS } from './zero-config.sys.mjs';
@@ -112,8 +113,6 @@ function estadoDe(win, tab) {
   } catch { return ''; }
 }
 
-const buscadores = url => { try { return !!ChromeUtils.importESModule('moz-src:///toolkit/components/search/SearchService.sys.mjs').SearchService.parseSubmissionURL(url)?.terms; } catch { return false; } };
-
 /** Las páginas vivas del estudio de un espacio, en todas las ventanas. */
 function vivas(espacio) {
   const out = [];
@@ -140,9 +139,22 @@ function apuntar(espacio) {
   const antes = JSON.stringify(tienda.datos.espacios[espacio] ?? []);
   const ahora = vivas(espacio);
   tienda.datos = anotar(tienda.datos, espacio, ahora);
-  // Los resultados de un buscador no vuelven una vez cerrados: son de paso.
-  for (const p of tienda.datos.espacios[espacio] ?? []) if (!p.abierta && buscadores(p.url)) tienda.datos = quitar(tienda.datos, espacio, p.id);
   if (JSON.stringify(tienda.datos.espacios[espacio] ?? []) !== antes) guardar();
+}
+
+/** Una pestaña del estudio cerrada ella sola (con la ×, «Cerrar otras pestañas»…) se va del estudio. Cerrar la ventana o
+ *  Kitsune no cierra sus pestañas una a una; por si acaso, mientras se cierra la ventana, se apagan, no se olvida nada. Una
+ *  pestaña que se lleva a otra ventana tampoco se ha cerrado (Gecko la cierra aquí y la abre allí). */
+function olvidar(st, tab, event) {
+  const id = idDe(tab);
+  if (!id || st.cerrandose || event?.detail?.adoptedBy || Services.startup.shuttingDown) return;
+  const espacio = espacioDe(st, tab);
+  void cargar().then(() => {
+    if (!tienda.datos?.espacios[espacio]?.some(p => p.id === id)) return;
+    tienda.datos = quitar(tienda.datos, espacio, id);
+    guardar();
+    if (state.get(st.win) === st) pintarPanel(st);
+  }).catch(() => { /* sin llave: no hay nada apuntado */ });
 }
 function apuntarPronto(st) {
   st.win.clearTimeout(st.espera);
@@ -316,10 +328,10 @@ export function attach(win, ctx) {
   const listen = (target, type, fn, options) => { target.addEventListener(type, fn, options); st.cleanups.push(() => target.removeEventListener(type, fn, options)); };
 
   st.lista = el(doc, 'div', { class: 'ze-lista', role: 'list' });
-  st.nada = el(doc, 'p', { class: 'ze-nada' }, [t('Lo que abras aquí se queda guardado.', 'Whatever you open here is kept.')]);
+  st.nada = el(doc, 'p', { class: 'ze-nada' }, [t('Lo que tengas abierto aquí vuelve la próxima vez.', 'Whatever you have open here comes back next time.')]);
   st.panel = el(doc, 'section', { id: 'zero-estudio', role: 'dialog', 'aria-label': t('Tu estudio', 'Your study') }, [
     el(doc, 'h4', {}, [t('Tu estudio', 'Your study')]), st.lista, st.nada,
-    el(doc, 'small', {}, [t('Aunque las cierres, vuelven cuando entres.', 'Even if you close them, they come back next time.')]),
+    el(doc, 'small', {}, [t('Si cierras Kitsune, vuelven al entrar. Las que cierres con la ×, no.', 'Close Kitsune and they come back. Close one with × and it is gone.')]),
   ]);
   doc.body.append(st.panel);
   st.cleanups.push(() => { win.clearTimeout(st.espera); st.panel.remove(); doc.documentElement.removeAttribute('zero-estudio'); });
@@ -344,7 +356,9 @@ export function attach(win, ctx) {
   });
   listen(tabs, 'TabClose', event => {
     const tab = event.target;
-    if (!tab.pinned && st.en && espacioDe(st, tab) === espacioActual(st)) apuntarPronto(st);
+    if (state.get(win) !== st || tab.pinned) return;
+    olvidar(st, tab, event);
+    if (st.en && espacioDe(st, tab) === espacioActual(st)) apuntarPronto(st);
   });
   st.cleanups.push(sinCerrarLaVentana(st));
   listen(tabs, 'TabSelect', event => {
@@ -359,7 +373,7 @@ export function attach(win, ctx) {
   win.gBrowser.addTabsProgressListener(progreso);
   st.cleanups.push(() => win.gBrowser?.removeTabsProgressListener(progreso));
   listen(win, 'SSWindowRestored', () => void mirar(st));
-  listen(win, 'SSWindowClosing', () => { if (st.en) { apuntar(espacioActual(st)); setBloc(st); } });
+  listen(win, 'SSWindowClosing', () => { st.cerrandose = true; if (st.en) { apuntar(espacioActual(st)); setBloc(st); } });
   // La ventana se cierra: nada que recolocar; solo dejar de contar con ella.
   listen(win, 'unload', () => { state.delete(win); ventanas.delete(win); void guardarYa(); }, { once: true });
 

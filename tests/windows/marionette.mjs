@@ -101,13 +101,14 @@ export function makeProfile(prefs = {}) {
 }
 
 /** Arranca el motor con Marionette en `port`. */
-export function launch(engine, profile, port, extra = []) {
+export function launch(engine, profile, port, extra = [], salida = null) {
   const exe = path.join(engine, 'kitsune.exe')
   // Gecko 159 quitó --remote-allow-system-access: el contexto chrome se pide con MOZ_REMOTE_ALLOW_SYSTEM_ACCESS (como
   // tests/browser_smoke.py).
   const child = spawn(exe, ['-marionette', '-no-remote', '-profile', profile, ...extra], {
     env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', MOZ_CRASHREPORTER_DISABLE: '1' },
-    stdio: 'ignore',
+    // Con `salida`, lo que escribe Kitsune (dump y la consola de chrome) va a ese archivo.
+    stdio: salida ? ['ignore', fs.openSync(salida, 'a'), fs.openSync(salida, 'a')] : 'ignore',
     detached: false,
   })
   return child

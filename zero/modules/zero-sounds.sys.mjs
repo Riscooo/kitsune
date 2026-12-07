@@ -4,12 +4,17 @@
  * capa (lluvia, bosque, cafetería, olas, fuego y río) y «Se paran en el descanso». Suenan una sola vez
  * aunque haya varias ventanas en Zero: el audio vive en una de ellas y, si se cierra, pasa a otra.
  * Cada capa entra y sale con un fundido de unos segundos (nada salta) y solo se carga si suena.
+ *
+ * Estudiando, además, a mano (Risco, 07-12: «en el modo estudio, los sonidos ambientales aún más accesibles, más claro para
+ * ese modo»): una pastilla en la columna, debajo de los modos, abre «Sonidos de fondo»: ponerlos o pararlos, el nivel de cada
+ * uno y si se paran en el descanso. Son los mismos ajustes de siempre: lo que se cambia ahí, se ve aquí y al revés.
  */
 import { LAYERS, parseLevels, gains } from './zero-sounds.mjs';
 import { PRESETS, view } from './zero-pomodoro.mjs';
 import { clock } from './zero-pomodoro.sys.mjs';
 import { prefName, PREFS } from './zero-config.sys.mjs';
 
+const HTML = 'http://www.w3.org/1999/xhtml';
 const RAMP = 0.6;               // s (constante de tiempo del fundido: llega en unos 3 s)
 const windows = new Set();      // ventanas en Zero con la pieza puesta
 const state = new WeakMap();    // ventana → { host, p, timer, cleanups }
@@ -102,7 +107,9 @@ function prefs(host) {
   return {
     name,
     on: () => bool('sounds', false),
+    setOn: value => host.prefs.setBoolPref(name('sounds'), !!value),
     pause: () => bool('soundsPause', true),
+    setPause: value => host.prefs.setBoolPref(name('soundsPause'), !!value),
     levels: () => parseLevels(text('soundsLevels', '{"lluvia":0.5}')),
     setLevel: (id, value) => host.prefs.setStringPref(name('soundsLevels'), JSON.stringify({ ...parseLevels(text('soundsLevels', '{"lluvia":0.5}')), [id]: value })),
     phase: () => {
@@ -143,6 +150,100 @@ function section(host) {
   };
 }
 
+// ---------------------------------------------------------------- a mano, estudiando
+
+const el = (doc, tag, attributes = {}, children = []) => {
+  const node = doc.createElementNS(HTML, tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  node.append(...children);
+  return node;
+};
+
+/** La pastilla (debajo de los modos) y su panel. Se ven solo estudiando (zero.css, con [zero-estudio]). */
+function buildPill(win, st) {
+  const doc = win.document, dock = doc.getElementById('zero-dock');
+  if (!dock) return;
+  const t = st.host.t ?? (es => es), p = st.p, titulo = t('Sonidos de fondo', 'Background sounds');
+  st.boton = el(doc, 'button', { type: 'button', class: 'zero-ambiente-boton', title: titulo, 'aria-label': titulo, 'aria-expanded': 'false', 'aria-controls': 'zero-ambiente' },
+    [el(doc, 'span', { class: 'zero-ambiente-icono', 'aria-hidden': 'true' })]);
+  st.pill = el(doc, 'div', { id: 'zero-ambiente-pill', class: 'zero-pill', role: 'group', 'aria-label': titulo }, [st.boton]);
+  const modos = doc.getElementById('zero-mode');
+  if (modos?.parentNode === dock) modos.after(st.pill); else dock.append(st.pill);
+
+  st.poner = el(doc, 'button', { type: 'button', class: 'za-poner', 'aria-pressed': 'false' });
+  st.niveles = new Map();
+  const filas = LAYERS.map(layer => {
+    const nombre = t(...NAMES[layer.id]);
+    const slider = el(doc, 'input', { type: 'range', class: 'zero-slider', min: '0', max: '100', step: '1', 'aria-label': nombre });
+    // Mover una barra es querer oírla: si estaban parados, se ponen.
+    slider.addEventListener('input', () => { const v = Number(slider.value) / 100; p.setLevel(layer.id, v); if (v > 0 && !p.on()) p.setOn(true); });
+    st.niveles.set(layer.id, slider);
+    return el(doc, 'label', { class: 'za-capa', 'data-capa': layer.id }, [el(doc, 'span', { class: 'za-nombre' }, [nombre]), slider]);
+  });
+  st.pausa = el(doc, 'button', { type: 'button', class: 'zero-switch', role: 'switch', 'aria-checked': 'false', 'aria-label': t('Se paran en el descanso', 'Pause during breaks') });
+  st.panel = el(doc, 'section', { id: 'zero-ambiente', role: 'dialog', 'aria-label': titulo }, [
+    el(doc, 'header', {}, [el(doc, 'h4', {}, [titulo]), st.poner]),
+    el(doc, 'div', { class: 'za-capas', role: 'group', 'aria-label': t('Cuánto suena cada uno', 'How loud each one is') }, filas),
+    el(doc, 'div', { class: 'za-descanso' }, [el(doc, 'span', {}, [t('Se paran en el descanso', 'Pause during breaks')]), st.pausa]),
+  ]);
+  doc.body.append(st.panel);
+
+  st.boton.addEventListener('click', () => { if (st.panel.hasAttribute('open')) closePanel(st); else openPanel(win, st); });
+  st.poner.addEventListener('click', () => {
+    if (p.on()) { p.setOn(false); return; }
+    // Con todo a cero no sonaría nada: la lluvia, a media barra.
+    if (!Object.values(p.levels()).some(v => v > 0)) p.setLevel('lluvia', 0.5);
+    p.setOn(true);
+  });
+  st.pausa.addEventListener('click', () => p.setPause(!p.pause()));
+  const listen = (target, type, fn, options) => { target.addEventListener(type, fn, options); st.cleanups.push(() => target.removeEventListener(type, fn, options)); };
+  listen(win, 'mousedown', event => { if (st.panel.hasAttribute('open') && !st.panel.contains(event.target) && !st.boton.contains(event.target)) closePanel(st); }, true);
+  listen(win, 'keydown', event => { if (event.key === 'Escape' && st.panel.hasAttribute('open')) closePanel(st); }, true);
+  listen(win, 'resize', () => { if (st.panel.hasAttribute('open')) placePanel(win, st); });
+  // Al salir del estudio, el panel se cierra (la pastilla ya no se ve).
+  const modo = new win.MutationObserver(() => { if (!doc.documentElement.hasAttribute('zero-estudio')) closePanel(st); });
+  modo.observe(doc.documentElement, { attributes: true, attributeFilter: ['zero-estudio'] });
+  st.cleanups.push(() => { modo.disconnect(); st.pill.remove(); st.panel.remove(); });
+}
+
+function placePanel(win, st) {
+  const r = st.boton.getBoundingClientRect(), dock = win.document.getElementById('zero-dock')?.getBoundingClientRect();
+  const height = st.panel.offsetHeight || 300;
+  st.panel.style.left = `${Math.round((dock?.right ?? r.right) + 12)}px`;
+  st.panel.style.top = `${Math.round(Math.max(12, Math.min(r.top + r.height / 2 - height / 2, win.innerHeight - height - 12)))}px`;
+}
+function openPanel(win, st) {
+  st.panel.setAttribute('open', '');
+  st.boton.setAttribute('aria-expanded', 'true');
+  paintPill(win, st);
+  placePanel(win, st);
+  // Para seguir con el teclado; sin el aro, que con el ratón sobra.
+  st.poner.focus({ focusVisible: false });
+}
+function closePanel(st) {
+  if (!st.panel?.hasAttribute('open')) return;
+  st.panel.removeAttribute('open');
+  st.boton.setAttribute('aria-expanded', 'false');
+}
+
+function paintPill(win, st) {
+  if (!st.pill) return;
+  const t = st.host.t ?? (es => es), p = st.p, on = p.on(), levels = p.levels();
+  st.boton.toggleAttribute('on', on);
+  st.boton.title = `${t('Sonidos de fondo', 'Background sounds')}${on ? ` · ${t('suenan', 'playing')}` : ''}`;
+  const texto = on ? t('Parar', 'Stop') : t('Poner', 'Play');
+  if (st.poner.textContent !== texto) st.poner.textContent = texto;
+  st.poner.setAttribute('aria-pressed', String(on));
+  st.poner.toggleAttribute('on', on);
+  for (const [id, slider] of st.niveles) {
+    // La barra que se está moviendo no se toca.
+    if (win.document.activeElement !== slider) slider.value = String(Math.round(levels[id] * 100));
+    slider.closest('.za-capa').toggleAttribute('suena', on && levels[id] > 0);
+  }
+  st.pausa.toggleAttribute('on', p.pause());
+  st.pausa.setAttribute('aria-checked', String(p.pause()));
+}
+
 // ---------------------------------------------------------------- cada segundo
 
 function update(win, st) {
@@ -152,6 +253,7 @@ function update(win, st) {
   // El audio vive en una ventana; si no hay, en esta.
   if (wanted && !audio.ctx) ensureAudio(win);
   if (audio.win === win) apply();
+  paintPill(win, st);
 }
 
 export function attach(win, ctx) {
@@ -161,6 +263,8 @@ export function attach(win, ctx) {
   state.set(win, st);
   windows.add(win);
   ctx.settings?.add(section(host));
+  // En una ventana privada no hay modos (ni estudio): sin pastilla.
+  if (!win.PrivateBrowsingUtils?.isWindowPrivate(win)) buildPill(win, st);
   const refresh = () => { if (state.get(win) === st) update(win, st); };
   const observer = { observe: refresh };
   for (const key of ['sounds', 'soundsLevels', 'soundsPause', 'pomodoro', 'pomodoroState']) {

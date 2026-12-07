@@ -44,6 +44,8 @@ const PREFS = {
   'toolkit.telemetry.reportingpolicy.firstRun': false, 'kitsune.zero.ia.external': false, 'browser.startup.page': 3, 'browser.sessionstore.resume_from_crash': true,
   'browser.startup.homepage': 'about:blank', 'kitsune.privacy.requested': 'comodo', 'media.eme.enabled': true, 'browser.tabs.warnOnClose': false,
   'extensions.torlauncher.x': false, 'network.trr.mode': 5,
+  // Los sonidos de fondo se ponen de verdad: que no se oigan en el ordenador de quien prueba.
+  'media.volume_scale': '0.0',
 }
 if (process.argv.includes('--claro')) Object.assign(PREFS, { 'kitsune.zero.light.mode': 'fixed', 'kitsune.zero.light.period': 'dia', 'kitsune.zero.light.scheme': 'light' })
 let port = 3100 + Math.floor(Math.random() * 300)
@@ -239,6 +241,25 @@ try {
   let list = await tabs()
   check('Al entrar en Estudio, lo de antes se aparta sin cerrarse', list.some(t => t.url === `${base}/1` && t.oculta && !t.estudio) && list.filter(t => !t.oculta).every(t => t.estudio), list)
   check('Y se abre el bloc', await until(() => box('zero-notas').then(b => b.open)).catch(() => false))
+  // El pomodoro, de serie al estudiar (Risco, 07-12: «no tiene sentido que en el modo estudio no haya pomodoro»).
+  check('Estudiando, el pomodoro está puesto de serie', await until(() => js(`return Services.prefs.getBoolPref('kitsune.zero.pomodoro', false) && !!$('#zero-pomo')`)).catch(() => false))
+  // Los sonidos de fondo, a mano (Risco, 07-12: «más accesibles, más claro para ese modo»).
+  const pildora = await js(`const p = $('#zero-ambiente-pill'); if (!p) return null; const r = p.getBoundingClientRect(), m = $('#zero-mode').getBoundingClientRect(); return { visible: r.width > 0 && r.height > 0, debajo: r.top >= m.bottom - 1 && Math.abs(r.left - m.left) < 2 }`)
+  check('Estudiando, los sonidos de fondo tienen su botón, debajo de los modos', pildora?.visible && pildora.debajo, pildora)
+  await js(`$('.zero-ambiente-boton').click()`)
+  const ambiente = await until(() => js(`const p = $('#zero-ambiente'); return p.hasAttribute('open') && win.getComputedStyle(p).visibility === 'visible' && { capas: p.querySelectorAll('.za-capa').length, boton: p.querySelector('.za-poner').textContent }`)).catch(() => null)
+  check('El botón abre los seis sonidos, con «Poner»', ambiente?.capas === 6 && /Poner|Play/.test(ambiente.boton), ambiente)
+  await js(`$('#zero-ambiente .za-poner').click()`)
+  const suena = await until(() => js(`const s = mod('zero-sounds.sys.mjs').Sounds.debug(); return Services.prefs.getBoolPref('kitsune.zero.sounds', false) && $('.zero-ambiente-boton').hasAttribute('on') && s.running && Object.values(s.gains).some(g => g > 0.01) && s`), 12000).catch(() => null)
+  check('«Poner» los pone (suena la lluvia) y el botón lo dice', !!suena, suena)
+  await sleep(600); await shot('06a-sonidos')
+  await js(`const s = $('#zero-ambiente .za-capa[data-capa="olas"] input'); s.value = '60'; s.dispatchEvent(new win.Event('input', { bubbles: true }))`)
+  check('Mover una barra cambia su nivel', await until(() => js(`return JSON.parse(Services.prefs.getStringPref('kitsune.zero.sounds.levels', '{}')).olas === 0.6`)).catch(() => false))
+  await js(`$('#zero-ambiente .za-poner').click()`)
+  check('«Parar» los para', await until(() => js(`return !Services.prefs.getBoolPref('kitsune.zero.sounds', true) && !$('.zero-ambiente-boton').hasAttribute('on')`)).catch(() => false))
+  await js(`win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
+  check('Esc cierra el panel de los sonidos', await until(() => js(`return !$('#zero-ambiente').hasAttribute('open')`)).catch(() => false))
+  const apuntadas = () => js(`const e = mod('zero-estudio.sys.mjs'); await e._debug.cargar(); return Object.values(e._debug.tienda.datos.espacios).flat().map(p => p.url).sort()`)
   await go(`${base}/2`)
   await js(`win.gBrowser.selectedTab = win.gBrowser.addTrustedTab(${JSON.stringify(`${base}/3`)})`)
   await until(() => js(`return win.gBrowser.selectedBrowser.currentURI.spec === ${JSON.stringify(`${base}/3`)}`))
@@ -250,22 +271,41 @@ try {
   check('Otro clic en el libro enseña las páginas del estudio', await until(() => js(`return $('#zero-estudio').hasAttribute('open') && doc.querySelectorAll('#zero-estudio .ze-pagina').length === 2`)).catch(() => false), await js(`return doc.querySelectorAll('#zero-estudio .ze-pagina').length`))
   await sleep(400); await shot('06-estudio')
   await js(`$('#zero-mode [data-mode="study"]').click()`)
-  // Se cierra una con la ×.
+  // Se cierra una con la ×: se va del estudio (Risco, 07-12: «si cierro esa página, y no el navegador, que no se abra otra vez»).
   await js(`win.gBrowser.removeTab(win.gBrowser.selectedTab, { animate: false })`)
   await sleep(1500)
+  let urls = await apuntadas()
+  check('La que se cierra con la × se va del estudio', JSON.stringify(urls) === JSON.stringify([`${base}/2`]), urls)
   await js(`$('#zero-mode [data-mode="chill"]').click()`)
   await until(() => js(`return !doc.documentElement.hasAttribute('zero-estudio')`)); await sleep(700)
   list = await tabs()
   check('Al salir vuelve lo de antes y lo del estudio se esconde', list.filter(t => !t.oculta).every(t => !t.estudio) && list.some(t => t.url === `${base}/1` && t.elegida), list)
+  check('Fuera del estudio, ni el botón de los sonidos ni el pomodoro de serie', await js(`return $('#zero-ambiente-pill').getBoundingClientRect().width === 0 && !Services.prefs.getBoolPref('kitsune.zero.pomodoro', true)`))
   await js(`$('#zero-mode [data-mode="study"]').click()`)
   await until(() => js(`return doc.documentElement.hasAttribute('zero-estudio')`)); await sleep(1500)
   list = await tabs()
-  check('La página que se cerró vuelve al volver a entrar', list.filter(t => t.estudio && !t.oculta).length === 2, list)
-  // Se cierra la última y no se cae en una de fuera.
+  check('La que se cerró con la × no vuelve al volver a entrar; la otra, sí', list.some(t => t.estudio && !t.oculta && t.url === `${base}/2`) && !list.some(t => t.url === `${base}/3`), list)
+  // Cerrar una ventana es como cerrar Kitsune: sus páginas no se olvidan.
+  const otra = await js(`const w = win.OpenBrowserWindow(); await w.delayedStartupPromise; const e = mod('zero-estudio.sys.mjs');
+    for (let i = 0; i < 100 && !e.enEstudio(w); i++) await new Promise(r => win.setTimeout(r, 100));
+    const b = w.gBrowser.selectedBrowser; b.loadURI(Services.io.newURI(${JSON.stringify(`${base}/4`)}), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() });
+    for (let i = 0; i < 100 && (b.currentURI.spec !== ${JSON.stringify(`${base}/4`)} || w.gBrowser.selectedTab.hasAttribute('busy')); i++) await new Promise(r => win.setTimeout(r, 100));
+    await new Promise(r => win.setTimeout(r, 1500)); const estudio = e.enEstudio(w), marcada = !!e._debug.idDe(w.gBrowser.selectedTab);
+    w.close(); for (let i = 0; i < 100 && !w.closed; i++) await new Promise(r => win.setTimeout(r, 100)); return { estudio, marcada, cerrada: w.closed }`)
+  await sleep(1200)
+  urls = await apuntadas()
+  check('Cerrar una ventana del estudio no olvida sus páginas', otra.estudio && otra.marcada && otra.cerrada && urls.includes(`${base}/4`) && urls.includes(`${base}/2`), { otra, urls })
+  // Se cierra la última y no se cae en una de fuera; Ctrl+Mayús+T la devuelve, ya en el estudio.
   await js(`for (const t of [...win.gBrowser.tabs].filter(t => !t.hidden)) win.gBrowser.removeTab(t, { animate: false })`)
   await sleep(1200)
   list = await tabs()
   check('Cerrando todas las del estudio no se cae en las de fuera', list.filter(t => !t.oculta).length >= 1 && list.filter(t => !t.oculta).every(t => t.estudio), list)
+  urls = await apuntadas()
+  check('Y las cerradas así también se van', !urls.includes(`${base}/2`), urls)
+  await js(`win.SessionStore.undoCloseTab(win, 0)`)
+  await sleep(1500)
+  list = await tabs(); urls = await apuntadas()
+  check('Ctrl+Mayús+T devuelve la última, ya en el estudio', list.some(t => t.url === `${base}/2` && t.estudio && !t.oculta) && urls.includes(`${base}/2`), { list, urls })
 
   // ---------------------------------------------------------------- las estadísticas y los logros
   await js(`const s = mod('zero-stats.sys.mjs'), p = mod('zero-stats.mjs'); await s._debug.load(); const d = s._debug.data(), hoy = p.dayKey(), dias = p.lastDays(hoy, 150);
@@ -359,8 +399,9 @@ try {
   const again = await until(() => js(`const e = mod('zero-estudio.sys.mjs'); return doc.documentElement.hasAttribute('zero-estudio') && [...win.gBrowser.tabs].filter(t => !t.hidden && e._debug.idDe(t)).length >= 2`), 15000).catch(() => false)
   list = await tabs()
   check('Al cerrar Kitsune y volver, sigue en Estudio y están sus páginas', again, list)
-  const urls = await js(`const e = mod('zero-estudio.sys.mjs'); await e._debug.cargar(); return Object.values(e._debug.tienda.datos.espacios).flat().map(p => p.url).sort()`)
-  check('Las dos, y sin repetirse', JSON.stringify(urls) === JSON.stringify([`${base}/2`, `${base}/3`]), urls)
+  urls = await apuntadas()
+  const vistas = list.filter(t => t.estudio && !t.oculta).map(t => t.url)
+  check('Las dos (también la de la ventana cerrada), y sin repetirse', JSON.stringify(urls) === JSON.stringify([`${base}/2`, `${base}/4`]) && vistas.includes(`${base}/2`) && vistas.includes(`${base}/4`), { urls, vistas })
   const kept = await js(`const a = mod('zero-notas-almacen.sys.mjs'); await a.cargar(); return a.lista('').map(n => [n.titulo, n.bloques?.length > 2])`)
   check('Y las notas de antes se abren', kept.length === 1 && kept[0][0] === 'Biología' && kept[0][1], kept)
   // La llave no se puede abrir (otro Windows): nada se pierde, y se puede empezar de cero.

@@ -7,7 +7,7 @@ import { emptyData, addTime, addCount, merge, sanitize, lastDays, calendar, comp
 const page = (n, extra = {}) => ({ id: `pag-00000${n}`, url: `https://web${n}.es/`, titulo: `Web ${n}`, ...extra })
 const ids = (data, space = 'e-1') => (data.espacios[space] ?? []).map(p => `${p.id.at(-1)}${p.abierta ? '' : '-'}`).join(' ')
 
-test('a closed page stays in the study and comes back next time', () => {
+test('a page that is no longer open (Kitsune or its window was closed) stays in the study and comes back next time', () => {
   let data = E.anotar(E.vacio(), 'e-1', [page(1), page(2), page(3)])
   data = E.anotar(data, 'e-1', [page(1), page(3)])
   assert.equal(ids(data), '1 2- 3')
@@ -15,6 +15,15 @@ test('a closed page stays in the study and comes back next time', () => {
   data = E.anotar(data, 'e-1', [])
   assert.equal(ids(data), '1- 2- 3-')
   assert.equal(E.porAbrir(data, 'e-1', new Set()).length, 3)
+})
+
+test('a page closed with the × does not come back; the others do, once Kitsune is closed', () => {
+  let data = E.anotar(E.vacio(), 'e-1', [page(1), page(2)])
+  data = E.quitar(data, 'e-1', 'pag-000002')
+  data = E.anotar(data, 'e-1', [page(1)])
+  assert.equal(ids(data), '1')
+  data = E.anotar(data, 'e-1', [])
+  assert.deepEqual(E.porAbrir(data, 'e-1', new Set()).map(p => p.url), ['https://web1.es/'])
 })
 
 test('the order of now is kept, new pages go last, and a page opened again is not written twice', () => {
@@ -25,7 +34,7 @@ test('the order of now is kept, new pages go last, and a page opened again is no
   assert.equal(ids(data), '3 1 4 9')
 })
 
-test('removing it from the study is for good, and each profile has its own', () => {
+test('closing it with the × or removing it from the study is for good, and each profile has its own', () => {
   let data = E.anotar(E.anotar(E.vacio(), 'e-1', [page(1), page(2)]), 'e-2', [page(5)])
   data = E.quitar(data, 'e-1', 'pag-000001')
   assert.equal(ids(data), '2')
