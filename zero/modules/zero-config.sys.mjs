@@ -17,6 +17,7 @@ export const PREFS = Object.freeze({
   pomodoroBreak: 'pomodoro.break',    // 'soft' (avisa la isla) | 'strict' (un cristal tapa las webs)
   pomodoroGuide: 'pomodoro.guide',    // 'breathe' | 'stretch' | 'alternate' (en el descanso estricto)
   pomodoroState: 'pomodoro.state',    // el reloj (JSON), uno para todas las ventanas
+  pomodoroSound: 'pomodoro.sound',    // un toque suave al acabar cada fase (Risco, 08-12: «no me entero de cuándo he acabado»)
   silence: 'silence',                 // el silencio, encendido o no (apagado de serie)
   silenceNotify: 'silence.notify',    // los avisos de las webs, en «no molestar» mientras se trabaja
   silenceBlock: 'silence.block',      // tapar las webs vetadas mientras se trabaja
@@ -48,7 +49,7 @@ export const PREFS = Object.freeze({
 });
 
 export const DEFAULTS = Object.freeze({ always: false, inherit: true, variant: 'nacar', backdrop: 'auto', backgroundImage: '', backgroundOpacity: '1', focus: true, volume: '1', islandIcons: false,
-  pomodoro: false, pomodoroPreset: '25', pomodoroBreak: 'soft', pomodoroGuide: 'breathe', pomodoroState: '',
+  pomodoro: false, pomodoroPreset: '25', pomodoroBreak: 'soft', pomodoroGuide: 'breathe', pomodoroState: '', pomodoroSound: true,
   silence: false, silenceNotify: true, silenceBlock: true, silenceBlocked: '', silenceOnlyWork: false, silenceScroll: true,
   sounds: false, soundsLevels: '{"lluvia":0.5}', soundsPause: true, welcomed: false, railIcons: false, railWindow: false, shortcutsWindow: true, hints: true, growAt: '',
   material: 'auto', surfaceOpacity: '0.85', surfaceTint: '0.7', light: 'solar', lightCoords: '', lightClock: '07:30-19:30', lightPeriod: 'dia',
