@@ -294,9 +294,15 @@
   background: rgba(255, 255, 255, .8);
   box-shadow: 0 0 0 .5px rgba(0, 0, 0, .3), 0 1px 4px rgba(0, 0, 0, .22);
   opacity: 0; visibility: hidden;
-  transition: opacity var(--zero-t-fade) var(--zero-soft), visibility 0ms linear var(--zero-t-fade);
+  /* (Con el pomodoro terminado se ensancha y se enciende de su color: ver «el pomodoro».) */
+  transition: opacity var(--zero-t-fade) var(--zero-soft), visibility 0ms linear var(--zero-t-fade), width var(--zero-t-morph) var(--zero-calm),
+              left var(--zero-t-morph) var(--zero-calm), background-color 700ms var(--zero-soft);
 }
-:root[zero-full] #zero-notch:not(.away) { opacity: .85; visibility: visible; transition: opacity var(--zero-t-fade) var(--zero-soft) 120ms, visibility 0ms; }
+:root[zero-full] #zero-notch:not(.away) {
+  opacity: .85; visibility: visible;
+  transition: opacity var(--zero-t-fade) var(--zero-soft) 120ms, visibility 0ms, width var(--zero-t-morph) var(--zero-calm), left var(--zero-t-morph) var(--zero-calm),
+              background-color 700ms var(--zero-soft);
+}
 
 #zero-lights:hover > button[data-action="close"] { background-color: #d0634f; }
 #zero-lights:hover > button[data-action="min"] { background-color: #5aa58f; }
@@ -1435,92 +1441,242 @@
 
 /* ---------------------------------------------------------------- el pomodoro (zero-pomodoro) */
 
-/* El anillo: arriba a la derecha, en el marco. Se vacía mientras corre; al pasar el ratón se abre con
-   el tiempo, reiniciar y saltar. */
-/* Al encenderlo, el arco se dibuja girando desde arriba hasta donde va (Risco, 15-10: «métele alguna
-   animación guapa»); el resto de la entrada (crecer con un rebote, la onda de luz) va en zero-pomodoro. */
-@property --zero-pomo-sweep { syntax: '<number>'; inherits: true; initial-value: 1; }
-@keyframes zero-pomo-sweep { from { --zero-pomo-sweep: 0; rotate: -90deg; } to { --zero-pomo-sweep: 1; rotate: 0deg; } }
-#zero-pomo[entering] .zero-pomo-ring::before { animation: zero-pomo-sweep 950ms cubic-bezier(.22, 1, .36, 1) 120ms both; }
+/* Rehecho (Risco, 08-12: «no me entero de cuándo he acabado y cuándo no, además que es bastante feo»). Una píldora en
+   su sitio (arriba a la derecha, separada de la curva de la esquina, Risco 15-10; su centro, a la altura del de los
+   botones de ventana) que dice de un vistazo lo que pasa, sin pasar el ratón: el aro que se va cerrando sobre su
+   pista, los minutos que quedan en cifras tabulares del color de la fase (sus colores: melocotón el trabajo, menta el
+   descanso) y, si toca, «Descanso» o «Pausa». En el centro del aro, ▶ parado (antes, un aro lleno sin nada dentro:
+   parecía un botón de grabar), dos rayas en pausa y ✓ terminado. Terminado, se queda ancha con lo que toca y su botón,
+   y un brillo que respira despacio hasta que se atiende. Al pasar el ratón se abre hacia abajo en una tarjeta.
+   Los anchos los mide zero-pomodoro (--zp-w, --zp-w-open, --zp-h-open): de «auto» no se anima. */
+@property --zp-p { syntax: '<number>'; inherits: true; initial-value: 0; }
 #zero-pomo {
-  --zero-pomo-color: rgba(255, 226, 206, .98);
-  /* Separado de la curva de la esquina (Risco, 15-10), con su centro a la altura del de los botones de ventana. */
+  --zp-work: rgba(255, 226, 206, .98);   /* el melocotón de siempre */
+  --zp-rest: rgba(176, 236, 212, .98);   /* la menta */
+  --zp-tone: var(--zp-work);             /* lo que corre (terminado: lo que acaba de terminar) */
+  --zp-next: var(--zp-rest);             /* lo que viene */
+  --zp-quiet: color-mix(in srgb, currentColor 62%, transparent);
+  --zp-track: color-mix(in srgb, currentColor 18%, transparent);
+  --zp-fill: color-mix(in srgb, currentColor 8%, transparent);
+  --zp-sheet: var(--zero-sheet);
+  --zp-ease-color: 700ms var(--zero-soft);
   position: fixed; top: 10px; right: 28px; z-index: 6;
-  box-sizing: border-box; height: 32px; width: 32px; padding: 0; border-radius: 999px;
-  display: flex; align-items: center; justify-content: flex-end; gap: 0; overflow: hidden;
+  box-sizing: border-box; width: var(--zp-w, 84px); height: 32px; border-radius: 16px;
   color: #fff; font: 600 12.5px system-ui, sans-serif; text-shadow: var(--zero-glass-halo);
   -moz-window-dragging: no-drag;
   background: var(--zero-glass-fill);
   backdrop-filter: blur(10px) saturate(1.7) brightness(1.06);
   box-shadow: var(--zero-glass-edge);
-  /* Al cerrarse, sin tirones (Risco, 15-10): la hora se apaga primero, en su sitio, y luego la píldora y
-     sus botones se recogen a la vez (antes los botones encogían solos y la hora se deslizaba 40 px). */
-  --zero-pomo-wait: 130ms;
-  transition: width var(--zero-t-morph) var(--zero-calm) var(--zero-pomo-wait), opacity var(--zero-t-fade) var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm), color var(--zero-t-ink) var(--zero-soft);
+  /* Al cerrarse, primero se va lo de dentro y luego se recoge la forma (--zero-wait); al abrirse, al revés. */
+  transition: width var(--zero-t-morph) var(--zero-calm) var(--zero-wait), height var(--zero-t-morph) var(--zero-calm) var(--zero-wait),
+              border-radius var(--zero-t-morph) var(--zero-calm) var(--zero-wait), color var(--zero-t-ink) var(--zero-soft);
 }
-:root[zero-motion="off"] #zero-pomo { --zero-pomo-wait: 0ms; }
-#zero-pomo:is(:hover, :focus-within) { width: 140px; transition-delay: 0ms; }
-/* En pausa, la hora a media luz (sin decir «En pausa»: lo dice el anillo). */
-#zero-pomo[paused] .zero-pomo-label { opacity: .55; }
-#zero-pomo:is([phase="short"], [phase="long"]) { --zero-pomo-color: rgba(176, 236, 212, .98); }
-#zero-pomo[zero-ink] { color: #1d2321; text-shadow: none; }
-#zero-pomo .zero-pomo-label {
-  flex: 1; min-width: 0; padding-inline: 12px 4px; white-space: nowrap; overflow: hidden; text-align: right;
-  opacity: 0; filter: blur(3px); transform: translateX(6px);
-  transition: opacity 120ms var(--zero-soft), filter 120ms var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm) var(--zero-pomo-wait);
+#zero-pomo[tone="rest"] { --zp-tone: var(--zp-rest); }
+#zero-pomo[next-tone="work"] { --zp-next: var(--zp-work); }
+#zero-pomo:is([open], :has(:focus-visible)) {
+  width: var(--zp-w-open, 236px); height: var(--zp-h-open, 148px); border-radius: 20px;
+  transition-delay: 0ms;
 }
-#zero-pomo:is(:hover, :focus-within) .zero-pomo-label {
-  opacity: 1; filter: none; transform: none;
-  transition: opacity var(--zero-t-fade) var(--zero-soft) var(--zero-enter), filter var(--zero-t-fade) var(--zero-soft) var(--zero-enter), transform var(--zero-t-morph) var(--zero-calm) var(--zero-enter);
+/* Con la web ampliada no está (decisión de Risco, 15-10): el tiempo sigue corriendo, y terminado se enciende el
+   tirador (abajo). */
+:root[zero-full] #zero-pomo { display: none !important; }
+/* En Windows, detrás del marco no hay nada que desenfocar en Gecko (el material lo pone DWM), como en las demás piezas. */
+:root[zero][zero-material][zero-backdrop="system"] #zero-pomo { backdrop-filter: none; }
+
+/* Lo de dentro, recortado a la forma; el brillo de terminado (.zp-glow) va fuera, sin recortar. */
+#zero-pomo .zp-clip { position: absolute; inset: 0; border-radius: inherit; overflow: clip; }
+/* Abierta, la tarjeta lleva la hoja de las piezas (más cubierta: se lee encima de la web). */
+#zero-pomo .zp-clip::before {
+  content: ""; position: absolute; inset: 0; background: var(--zp-sheet); opacity: 0;
+  transition: opacity var(--zero-t-fade) var(--zero-soft) var(--zero-wait);
 }
-#zero-pomo .zero-pomo-action {
-  appearance: none; flex: none; box-sizing: border-box; width: 0; height: 24px; min-width: 0; margin: 0; padding: 0;
-  border: none; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; overflow: hidden;
-  opacity: 0;
-  transition: width var(--zero-t-morph) var(--zero-calm) var(--zero-pomo-wait), opacity 120ms var(--zero-soft), background-color 200ms var(--zero-soft);
+#zero-pomo:is([open], :has(:focus-visible)) .zp-clip::before { opacity: 1; transition-delay: 0ms; }
+/* Terminado: una luz de su color que nace del aro. */
+#zero-pomo .zp-clip::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: radial-gradient(70% 150% at 100% 50%, color-mix(in srgb, var(--zp-tone) 26%, transparent), transparent 72%);
+  transition: opacity var(--zero-t-morph) var(--zero-soft);
 }
-#zero-pomo .zero-pomo-action::before {
-  content: ""; display: block; width: 24px; height: 24px; background-color: currentColor;
-  mask: var(--zero-icon) center / 13px no-repeat;
+#zero-pomo[status="done"] .zp-clip::after { opacity: 1; }
+#zero-pomo .zp-glow { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity 900ms var(--zero-soft); }
+#zero-pomo .zp-glow::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: .7;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--zp-tone) 60%, transparent), 0 0 14px 2px color-mix(in srgb, var(--zp-tone) 48%, transparent),
+              0 0 32px 6px color-mix(in srgb, var(--zp-tone) 20%, transparent);
 }
-#zero-pomo .zero-pomo-action[data-action="reset"] { --zero-icon: url("chrome://global/skin/icons/undo.svg"); }
-#zero-pomo .zero-pomo-action[data-action="skip"] { --zero-icon: url("chrome://global/skin/icons/arrow-right.svg"); }
-#zero-pomo:is(:hover, :focus-within) .zero-pomo-action { width: 24px; opacity: .78; transition-delay: 0ms, var(--zero-enter), 0ms; }
-#zero-pomo .zero-pomo-action:hover { opacity: 1 !important; background-color: rgba(255, 255, 255, .16); }
-#zero-pomo :is(.zero-pomo-ring, .zero-pomo-action):focus-visible { outline: 2px solid rgba(255, 255, 255, .7); outline-offset: -2px; }
-#zero-pomo .zero-pomo-ring {
-  appearance: none; flex: none; box-sizing: border-box; width: 32px; height: 32px; min-width: 0; margin: 0; padding: 0;
-  border: none; border-radius: 50%; background: transparent; cursor: pointer;
+/* Respira despacio (inspira 2 s, suelta 2,4 s) hasta que se atiende: se ve de reojo sin tirar de la vista. */
+#zero-pomo[status="done"] .zp-glow { opacity: 1; }
+#zero-pomo[status="done"] .zp-glow::before { animation: zero-pomo-breathe 4.4s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes zero-pomo-breathe { 0%, 100% { opacity: .3; } 45% { opacity: 1; } }
+
+/* La cara: tres capas en el mismo sitio que se funden entre sí (lo de ahora, lo terminado y, abierta, el título). */
+#zero-pomo .zp-layer {
+  position: absolute; top: 0; right: 33px; z-index: 1; height: 32px;
+  display: flex; align-items: center; gap: 7px; white-space: nowrap;
+  opacity: 0; filter: blur(3px); translate: 0 3px; visibility: hidden; pointer-events: none;
+  transition: opacity var(--zero-t-fade) var(--zero-soft), filter var(--zero-t-fade) var(--zero-soft), translate var(--zero-t-morph) var(--zero-calm),
+              visibility 0s linear var(--zero-t-fade);
+}
+#zero-pomo:not([status="done"], [open], :has(:focus-visible)) .zp-now,
+#zero-pomo:is([open], :has(:focus-visible)):not([status="done"]) .zp-head,
+#zero-pomo[status="done"] .zp-done {
+  opacity: 1; filter: none; translate: none; visibility: visible; pointer-events: auto;
+  transition-delay: var(--zero-enter), var(--zero-enter), var(--zero-enter), 0s;
+}
+#zero-pomo .zp-tag { color: var(--zp-tone); font: 600 12px system-ui, sans-serif; transition: color var(--zp-ease-color); }
+#zero-pomo .zp-tag:empty { display: none; }
+#zero-pomo .zp-time { display: inline-flex; align-items: baseline; gap: 2.5px; color: var(--zp-tone); transition: color var(--zp-ease-color), opacity var(--zero-t-fade) var(--zero-soft); }
+#zero-pomo .zp-num { display: inline-block; font: 650 14px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+#zero-pomo .zp-unit { font: 500 11px/1 system-ui, sans-serif; color: var(--zp-quiet); }
+/* Parado: los minutos del trabajo que empieza, en la tinta de siempre (no corre nada). En pausa, a media luz. */
+#zero-pomo[status="idle"] .zp-time { color: inherit; opacity: .82; }
+#zero-pomo[status="paused"] .zp-time { opacity: .5; }
+#zero-pomo[status="paused"] .zp-tag { color: var(--zp-quiet); }
+/* Terminado: lo que toca, del color de lo que viene, y su botón. */
+#zero-pomo .zp-done { gap: 9px; }
+#zero-pomo .zp-call { color: var(--zp-next); font: 600 12.5px system-ui, sans-serif; transition: color var(--zp-ease-color); }
+#zero-pomo .zp-go {
+  appearance: none; display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 24px; min-width: 0;
+  margin: 0; padding: 0 11px 0 9px; border: none; border-radius: 12px; cursor: pointer;
+  background: color-mix(in srgb, var(--zp-next) 22%, transparent); color: var(--zp-next); text-shadow: none;
+  font: 650 12px system-ui, sans-serif;
+  transition: background-color 200ms var(--zero-soft), color var(--zp-ease-color), scale 200ms var(--zero-calm);
+}
+#zero-pomo .zp-go::before {
+  content: ""; width: 8px; height: 9px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.2 1.3v7.4c0 .6.6.9 1.1.6l5.6-3.7c.4-.3.4-.9 0-1.2L3.3.7c-.5-.3-1.1 0-1.1.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#zero-pomo .zp-go:hover { background: color-mix(in srgb, var(--zp-next) 34%, transparent); }
+#zero-pomo :is(.zp-go, .zp-main, .zp-icon):active { scale: .96; }
+#zero-pomo .zp-head { left: 14px; }
+#zero-pomo .zp-title { font: 600 12.5px system-ui, sans-serif; }
+
+/* El aro: la pista, el arco que se cierra (redondo en sus puntas) y, en el centro, el estado. */
+#zero-pomo .zp-ring {
+  appearance: none; position: absolute; top: 0; right: 0; z-index: 2; box-sizing: border-box; width: 32px; height: 32px; min-width: 0;
+  margin: 0; padding: 0; border: none; border-radius: 16px; background: transparent; color: inherit; cursor: pointer;
   display: grid; place-items: center;
 }
-#zero-pomo .zero-pomo-ring::before {
-  content: ""; width: 20px; height: 20px; border-radius: 50%;
-  background: conic-gradient(var(--zero-pomo-color) 0 calc(var(--zero-pomo-p, 1) * var(--zero-pomo-sweep, 1) * 100%), rgba(255, 255, 255, .22) 0);
-  mask: radial-gradient(circle, transparent 54%, #000 58%);
+#zero-pomo .zp-ring > * { grid-area: 1 / 1; }
+#zero-pomo .zp-dial { overflow: visible; transition: scale 320ms var(--zero-calm); }
+#zero-pomo .zp-ring:hover .zp-dial { scale: 1.07; }
+#zero-pomo .zp-track { fill: none; stroke: var(--zp-track); stroke-width: 2.4; }
+#zero-pomo .zp-arc {
+  fill: none; stroke: var(--zp-tone); stroke-width: 2.4; stroke-linecap: round;
+  stroke-dasharray: 100px 100px; stroke-dashoffset: calc((1 - var(--zp-p)) * 100px);
+  transition: stroke-dashoffset 1000ms linear, stroke var(--zp-ease-color), opacity var(--zero-t-fade) var(--zero-soft);
+}
+/* Al cambiar de estado se mueve con la curva de Zero (al reiniciar se desanda despacio); si vuelve a empezar, renace. */
+#zero-pomo[arc="morph"] .zp-arc { transition: stroke-dashoffset var(--zero-t-morph) var(--zero-calm), stroke var(--zp-ease-color), opacity var(--zero-t-fade) var(--zero-soft); }
+#zero-pomo[arc="renew"] .zp-arc { transition: stroke var(--zp-ease-color), opacity var(--zero-t-fade) var(--zero-soft); }
+#zero-pomo[status="idle"] .zp-arc { opacity: 0; }
+#zero-pomo[status="paused"] .zp-arc { opacity: .5; }
+#zero-pomo .zp-glyph {
+  opacity: 0; scale: .5; transform-origin: 12px 12px;
+  transition: opacity var(--zero-t-fade) var(--zero-soft), scale var(--zero-t-morph) var(--zero-calm);
+}
+#zero-pomo .zp-play { fill: currentColor; }
+#zero-pomo .zp-pause { fill: var(--zp-tone); transition: opacity var(--zero-t-fade) var(--zero-soft), scale var(--zero-t-morph) var(--zero-calm), fill var(--zp-ease-color); }
+#zero-pomo .zp-check {
+  fill: none; stroke: var(--zp-tone); stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 1px 1px; stroke-dashoffset: 1px;
+  transition: opacity var(--zero-t-fade) var(--zero-soft), scale var(--zero-t-morph) var(--zero-calm), stroke-dashoffset 120ms var(--zero-soft);
+}
+#zero-pomo[status="idle"] .zp-play, #zero-pomo[status="paused"] .zp-pause, #zero-pomo[status="done"] .zp-check { opacity: 1; scale: 1; }
+/* La ✓ se dibuja cuando el aro ya se ha cerrado. */
+#zero-pomo[status="done"] .zp-check { stroke-dashoffset: 0; transition: opacity 200ms var(--zero-soft) 200ms, scale var(--zero-t-morph) var(--zero-calm) 200ms, stroke-dashoffset 560ms var(--zero-calm) 260ms; }
+/* El último minuto, un halo de su color late alrededor del aro (por fuera: un disco lleno volvería a parecer un botón
+   de grabar); al acabar, sale de él una onda (zero-pomodoro). */
+#zero-pomo .zp-halo {
+  width: 32px; height: 32px; border-radius: 50%; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle, transparent 52%, color-mix(in srgb, var(--zp-tone) 42%, transparent) 64%, transparent 74%);
   transition: opacity var(--zero-t-fade) var(--zero-soft);
 }
-#zero-pomo[zero-ink] .zero-pomo-ring::before { background: conic-gradient(rgba(200, 85, 61, .9) 0 calc(var(--zero-pomo-p, 1) * var(--zero-pomo-sweep, 1) * 100%), rgba(29, 35, 33, .14) 0); }
-#zero-pomo[paused] .zero-pomo-ring::before { opacity: .55; }
-#zero-pomo[phase="idle"] .zero-pomo-ring::before { opacity: .7; }
-/* El último minuto, respira; esperando a que lo pulses, late despacio. */
-/* (Solo opacidad y tamaño, que mueve el compositor: el halo es un degradado ya difuminado.) */
-#zero-pomo[ending] .zero-pomo-ring::before { animation: zero-pomo-breathe 2.4s var(--zero-soft) infinite; }
-#zero-pomo[ending] .zero-pomo-ring::after {
-  content: ""; grid-area: 1 / 1; width: 30px; height: 30px; border-radius: 50%; pointer-events: none; opacity: 0;
-  background: radial-gradient(circle, transparent 30%, color-mix(in srgb, var(--zero-pomo-glow, var(--zero-pomo-color)) 55%, transparent) 45%, transparent 70%);
-  animation: zero-pomo-glow 2.4s var(--zero-soft) infinite;
+#zero-pomo[ending] .zp-halo { animation: zero-pomo-breathe 2.6s cubic-bezier(.45, 0, .55, 1) infinite; }
+#zero-pomo .zp-ripple {
+  width: 22px; height: 22px; border-radius: 50%; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 0 1.5px var(--zp-tone), 0 0 12px color-mix(in srgb, var(--zp-tone) 60%, transparent);
 }
-#zero-pomo .zero-pomo-ring::before { grid-area: 1 / 1; }
-/* Sobre lo claro el anillo va en tinta: el halo, también. */
-#zero-pomo[zero-ink], :root[zero-frame-ink]:not([zero-full]) #zero-pomo:not([zero-ink]) { --zero-pomo-glow: rgba(200, 85, 61, .9); }
-:root[zero-frame-ink]:not([zero-full]) #zero-pomo:is([phase="short"], [phase="long"]):not([zero-ink]) { --zero-pomo-glow: rgba(58, 143, 116, .95); }
-#zero-pomo[phase="waiting"] .zero-pomo-ring::before { animation: zero-pomo-wait 3.2s var(--zero-soft) infinite; }
-@keyframes zero-pomo-breathe { 50% { transform: scale(1.08); } }
-@keyframes zero-pomo-glow { 50% { opacity: 1; transform: scale(1.08); } }
-@keyframes zero-pomo-wait { 50% { opacity: .45; } }
 
-/* Con la web ampliada no está (decisión de Risco, 15-10): el tiempo sigue corriendo. */
-:root[zero-full] #zero-pomo { display: none !important; }
+/* La tarjeta (abierta): la hora grande, los trabajos hechos de la tanda, a qué hora acaba y los botones. */
+#zero-pomo .zp-card {
+  position: absolute; top: 32px; right: 0; z-index: 1; box-sizing: border-box; width: var(--zp-w-open, 236px); padding: 0 14px 12px;
+  opacity: 0; filter: blur(2px); translate: 0 -4px; visibility: hidden;
+  transition: opacity var(--zero-t-fade) var(--zero-soft), filter var(--zero-t-fade) var(--zero-soft), translate var(--zero-t-morph) var(--zero-calm),
+              visibility 0s linear var(--zero-t-fade);
+}
+#zero-pomo:is([open], :has(:focus-visible)) .zp-card {
+  opacity: 1; filter: none; translate: none; visibility: visible;
+  transition-delay: var(--zero-enter), var(--zero-enter), 0ms, 0s;
+}
+#zero-pomo .zp-big {
+  font: 300 32px/1.05 system-ui, sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -.02em;
+  color: var(--zp-tone); transition: color var(--zp-ease-color), opacity var(--zero-t-fade) var(--zero-soft);
+}
+#zero-pomo[status="idle"] .zp-big { color: inherit; opacity: .82; }
+#zero-pomo[status="paused"] .zp-big { opacity: .5; }
+#zero-pomo[status="done"] .zp-big { display: none; }
+#zero-pomo .zp-meta { display: flex; align-items: center; gap: 10px; min-height: 16px; margin-top: 7px; }
+/* Terminado, la tarjeta es una fila: lo hecho y, a la derecha, saltar el descanso y reiniciar. */
+#zero-pomo[status="done"] .zp-meta { min-height: 28px; margin-top: 2px; padding-right: 70px; }
+#zero-pomo[status="done"] .zp-actions { position: absolute; top: 0; right: 14px; margin-top: 2px; }
+#zero-pomo[status="done"]:not([can-skip]) .zp-meta { padding-right: 36px; }
+#zero-pomo .zp-dots { display: flex; gap: 5px; }
+#zero-pomo .zp-dots > i {
+  width: 6px; height: 6px; border-radius: 50%; background: var(--zp-track);
+  transition: background-color var(--zp-ease-color), box-shadow var(--zp-ease-color);
+}
+#zero-pomo .zp-dots > i[on] { background: var(--zp-work); }
+#zero-pomo .zp-dots > i[now] { background: transparent; box-shadow: inset 0 0 0 1.5px var(--zp-work); }
+#zero-pomo .zp-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--zp-quiet); font: 500 11.5px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+#zero-pomo .zp-actions { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+#zero-pomo .zp-spacer { flex: 1; }
+#zero-pomo .zp-main {
+  appearance: none; display: inline-flex; align-items: center; gap: 7px; box-sizing: border-box; height: 28px; min-width: 0;
+  margin: 0; padding: 0 14px 0 12px; border: none; border-radius: 14px; cursor: pointer; text-shadow: none;
+  background: color-mix(in srgb, var(--zp-tone) 20%, transparent); color: var(--zp-tone); font: 650 12.5px system-ui, sans-serif;
+  transition: background-color 200ms var(--zero-soft), color var(--zp-ease-color), scale 200ms var(--zero-calm);
+}
+#zero-pomo .zp-main:hover { background: color-mix(in srgb, var(--zp-tone) 32%, transparent); }
+#zero-pomo .zp-main > i {
+  width: 10px; height: 10px; background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2.2 1.3v7.4c0 .6.6.9 1.1.6l5.6-3.7c.4-.3.4-.9 0-1.2L3.3.7c-.5-.3-1.1 0-1.1.6Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+#zero-pomo[status="running"] .zp-main > i {
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect x='1.6' y='1' width='2.5' height='8' rx='.9'/%3E%3Crect x='5.9' y='1' width='2.5' height='8' rx='.9'/%3E%3C/svg%3E");
+}
+#zero-pomo[status="done"] .zp-main { display: none; }
+#zero-pomo .zp-icon {
+  appearance: none; display: grid; place-items: center; box-sizing: border-box; width: 28px; height: 28px; min-width: 0;
+  margin: 0; padding: 0; border: none; border-radius: 50%; overflow: hidden; cursor: pointer;
+  background: var(--zp-fill); color: inherit;
+  transition: background-color 200ms var(--zero-soft), width var(--zero-t-morph) var(--zero-calm), margin var(--zero-t-morph) var(--zero-calm),
+              opacity var(--zero-t-fade) var(--zero-soft), scale 200ms var(--zero-calm);
+}
+#zero-pomo .zp-icon::before { content: ""; flex: none; width: 14px; height: 14px; background: currentColor; mask: var(--zp-icon) center / contain no-repeat; opacity: .85; }
+#zero-pomo .zp-icon:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+#zero-pomo .zp-icon[data-action="skip"] { --zp-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.8 3.7v8.6c0 .7.8 1.1 1.3.7l6-4.3c.5-.4.5-1 0-1.4l-6-4.3c-.5-.4-1.3 0-1.3.7Z'/%3E%3Crect x='11.4' y='3' width='2' height='10' rx='1'/%3E%3C/svg%3E"); }
+#zero-pomo .zp-icon[data-action="reset"] { --zp-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.6 5.6a5 5 0 1 1-.5 3.6'/%3E%3Cpath d='M3.1 2.6v3.2h3.2'/%3E%3C/svg%3E"); }
+/* Saltar y reiniciar se recogen (no desaparecen de golpe) cuando no tienen sentido: parado, o el trabajo esperando. */
+#zero-pomo:not([can-skip]) .zp-icon[data-action="skip"], #zero-pomo:not([can-reset]) .zp-icon[data-action="reset"] { width: 0; margin-left: -6px; opacity: 0; pointer-events: none; }
+#zero-pomo :is(.zp-ring, .zp-go, .zp-main, .zp-icon):focus-visible { outline: 2px solid var(--zp-tone); outline-offset: 1px; }
+#zero-pomo .zp-ring:focus-visible { outline-offset: -3px; }
+
+/* Con la web ampliada, terminado: el tirador de arriba (lo único que queda) se enciende del color de lo que acaba de
+   terminar y respira, como el reloj. */
+:root[zero-full][zero-pomo-done] #zero-notch:not(.away) {
+  --zp-notch: rgba(255, 226, 206, 1); --zp-notch-rim: #bf5139;
+  width: 52px; left: calc(50% - 26px); opacity: 1; background: var(--zp-notch);
+  /* El filo, el mismo tono más hondo (el del modo claro): también se ve sobre una web blanca. */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--zp-notch-rim) 80%, transparent), 0 1px 4px rgba(0, 0, 0, .22);
+}
+:root[zero-full][zero-pomo-done="rest"] #zero-notch { --zp-notch: rgba(176, 236, 212, 1); --zp-notch-rim: #287c5f; }
+#zero-notch::after {
+  content: ""; position: absolute; inset: -2px; border-radius: inherit; pointer-events: none; opacity: 0;
+  box-shadow: 0 0 12px 3px color-mix(in srgb, var(--zp-notch-rim, transparent) 40%, var(--zp-notch, transparent));
+  transition: opacity var(--zero-t-fade) var(--zero-soft);
+}
+:root[zero-full][zero-pomo-done] #zero-notch:not(.away)::after { opacity: 1; animation: zero-pomo-breathe 4.4s cubic-bezier(.45, 0, .55, 1) infinite; }
 
 /* El descanso estricto (y la web vetada): un cristal tapa las webs (la tarjeta), no las piezas de Zero. */
 :is(#zero-break, #zero-blocked) {
@@ -1533,6 +1689,9 @@
 }
 :root[zero-full] :is(#zero-break, #zero-blocked) { inset: 0; border-radius: 0; }
 @keyframes zero-break-in { from { opacity: 0; transform: scale(.985); filter: blur(6px); } }
+/* (Al irse, zero-pomodoro lo funde; antes desaparecía de golpe.) Con el movimiento suave, sin zoom. */
+:root[zero-motion="soft"] #zero-break { animation-name: zero-pomo-break-in; }
+@keyframes zero-pomo-break-in { from { opacity: 0; filter: blur(6px); } }
 /* La tarjeta, algo más oscura que el velo: el texto blanco se lee (≥ 4,5:1) también sobre una web blanca. */
 :is(#zero-break, #zero-blocked) .zero-break-panel {
   box-sizing: border-box; width: min(440px, 80%); padding: 34px 28px 26px; border-radius: 34px; text-align: center;
@@ -1541,11 +1700,13 @@
   font-family: system-ui, sans-serif;
 }
 :is(#zero-break, #zero-blocked) .zero-break-time { font: 600 12.5px system-ui, sans-serif; letter-spacing: .08em; opacity: .75; }
-/* Respirar: 4 s creciendo (inspira) y 6 s menguando (suelta). */
+/* El del descanso, en frase normal (sin mayúsculas), en menta y con cifras que no bailan. */
+#zero-break .zero-break-time { font-size: 13px; letter-spacing: .01em; font-variant-numeric: tabular-nums; color: rgba(176, 236, 212, .98); opacity: 1; }
+/* Respirar: 4 s creciendo (inspira) y 6 s menguando (suelta). Con la luz de la menta. */
 #zero-break .zero-breath {
   width: 120px; height: 120px; margin: 18px auto 16px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, .9), rgba(255, 255, 255, .25) 60%, transparent 70%);
-  box-shadow: 0 0 60px rgba(255, 255, 255, .35);
+  background: radial-gradient(circle at 35% 30%, rgba(240, 255, 249, .92), rgba(176, 236, 212, .3) 60%, transparent 70%);
+  box-shadow: 0 0 60px rgba(176, 236, 212, .32);
   animation: zero-breath 10s cubic-bezier(.45, 0, .55, 1) infinite;
 }
 @keyframes zero-breath { 0%, 100% { transform: scale(.62); } 40% { transform: scale(1); } }
@@ -1553,6 +1714,7 @@
 @keyframes zero-breath-slow { 50% { transform: scale(.78); } }
 #zero-break .zero-break-cue { font: 300 30px system-ui, sans-serif; letter-spacing: -.01em; min-height: 1.3em; }
 :is(#zero-break, #zero-blocked) .zero-break-hint { margin-top: 4px; font-size: 13px; opacity: .85; }
+#zero-break .zero-break-hint { font-variant-numeric: tabular-nums; }
 :is(#zero-break, #zero-blocked) .zero-hold {
   appearance: none; position: relative; overflow: hidden; margin-top: 24px; padding: 10px 22px; min-width: 0;
   border: none; border-radius: 999px; color: #fff; cursor: pointer; font: 600 12.5px system-ui, sans-serif;
@@ -1562,8 +1724,12 @@
 :is(#zero-break, #zero-blocked) .zero-hold:focus-visible { outline: 2px solid rgba(255, 255, 255, .7); outline-offset: 3px; }
 :is(#zero-break, #zero-blocked) .zero-hold-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255, 255, 255, .24); transition: width 220ms var(--zero-soft); }
 :is(#zero-break, #zero-blocked) .zero-hold.holding .zero-hold-fill { width: 100%; transition: width 1500ms linear; }
+#zero-break .zero-hold-fill { background: rgba(176, 236, 212, .3); }
 :is(#zero-break, #zero-blocked) .zero-hold-text { position: relative; }
-:root[zero-motion="off"] #zero-break, :root[zero-motion="off"] #zero-break *, :root[zero-motion="off"] #zero-blocked, :root[zero-motion="off"] #zero-blocked *, :root[zero-motion="off"] #zero-pomo, :root[zero-motion="off"] #zero-pomo *, :root[zero-motion="off"] #zero-pomo *::before, :root[zero-motion="off"] #zero-notch::after { animation: none !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
+:root[zero-motion="off"] :is(#zero-break, #zero-break *, #zero-blocked, #zero-blocked *, #zero-pomo, #zero-pomo *, #zero-notch),
+:root[zero-motion="off"] :is(#zero-pomo, #zero-pomo *, #zero-notch)::before, :root[zero-motion="off"] :is(#zero-pomo, #zero-pomo *, #zero-notch)::after {
+  animation: none !important; transition-duration: 1ms !important; transition-delay: 0ms !important;
+}
 
 /* ---------------------------------------------------------------- tinta sobre el marco claro */
 
@@ -1586,10 +1752,12 @@
 }
 #main-window[zero][zero-frame-ink]:not([zero-full]) #nav-bar:not([zero-ink]) :is(#zero-host, #zero-island-msg, #urlbar-input) { color: #1d2321 !important; text-shadow: none !important; }
 #main-window[zero][zero-frame-ink]:not([zero-full], [zero-empty]) #navigator-toolbox[zero-island="typing"] #nav-bar:not([zero-ink]) #urlbar > .urlbar-input-container { background-color: rgba(29, 35, 33, .08) !important; }
-:root[zero-frame-ink]:not([zero-full]) #zero-pomo:not([zero-ink]) { color: #1d2321; text-shadow: none; }
-:root[zero-frame-ink]:not([zero-full]) #zero-pomo:not([zero-ink]) .zero-pomo-ring::before { background: conic-gradient(rgba(200, 85, 61, .9) 0 calc(var(--zero-pomo-p, 1) * var(--zero-pomo-sweep, 1) * 100%), rgba(29, 35, 33, .14) 0); }
-:root[zero-frame-ink]:not([zero-full]) #zero-pomo:is([phase="short"], [phase="long"]):not([zero-ink]) .zero-pomo-ring::before { background: conic-gradient(rgba(58, 143, 116, .95) 0 calc(var(--zero-pomo-p, 1) * var(--zero-pomo-sweep, 1) * 100%), rgba(29, 35, 33, .14) 0); }
-:root[zero-frame-ink]:not([zero-full]) #zero-pomo .zero-pomo-action:hover { background-color: rgba(29, 35, 33, .1); }
+/* El pomodoro sobre lo claro: tinta, y su paleta en tono tinta (el melocotón y la menta no se leerían sobre blanco);
+   abierto, sobre una hoja clara. */
+:root[zero-frame-ink]:not([zero-full]) #zero-pomo:not([zero-ink]), #zero-pomo[zero-ink] {
+  color: #1d2321; text-shadow: none;
+  --zp-work: #bf5139; --zp-rest: #287c5f; --zp-sheet: rgba(250, 250, 249, .94);
+}
 :root[zero-frame-ink]:not([zero-full]) #zero-rail:not(:hover, :has(:focus-visible), [zero-ink]) { color: #1d2321; }
 :root[zero-frame-ink]:not([zero-full]) #zero-rail:not(:hover, :has(:focus-visible), [zero-ink]) :is(.zero-space, .zero-new) .zero-fav { background: rgba(29, 35, 33, .08); color: #1d2321; }
 :root[zero-frame-ink]:not([zero-full]) #zero-rail:not(:hover, :has(:focus-visible), [zero-ink]) .zero-sep { background: rgba(29, 35, 33, .18); }
@@ -2751,6 +2919,11 @@
 :root[zero][zero-sol][zero-os] :is(#zero-rail, #zero-grow, #zero-pomo, #zero-dock > .zero-pill, #zero-mark):is(*, [zero-ink]) {
   color: var(--sol-text) !important; text-shadow: none !important;
 }
+/* El pomodoro con la luz: su hoja, y su paleta según el esquema (no según la tinta del marco). En oscuro, el melocotón
+   y la menta de siempre sobre el grafito; en claro, los mismos en tono tinta, que se leen sobre el blanco. */
+:root[zero][zero-sol][zero-os] #zero-pomo:is(*, [zero-ink]) { --zp-sheet: var(--zero-sheet); }
+:root[zero][zero-sol][zero-os][zero-sol-scheme="dark"] #zero-pomo:is(*, [zero-ink]) { --zp-work: rgba(255, 226, 206, .98); --zp-rest: rgba(176, 236, 212, .98); }
+:root[zero][zero-sol][zero-os][zero-sol-scheme="light"] #zero-pomo:is(*, [zero-ink]) { --zp-work: #bf5139; --zp-rest: #287c5f; }
 :root[zero][zero-sol][zero-os] #zero-rail:is(*, [zero-ink]) .zero-sep { background: var(--zero-rim) !important; }
 :root[zero][zero-sol][zero-os] #zero-rail:is(*, [zero-ink]) :is(.zero-space, .zero-new) .zero-fav { background: rgb(from var(--sol-text) r g b / .06) !important; color: var(--sol-text) !important; }
 :root[zero][zero-sol][zero-os] #zero-rail-tip { color: var(--sol-text) !important; background: var(--zero-sheet) !important; box-shadow: var(--zero-glass-edge) !important; }
