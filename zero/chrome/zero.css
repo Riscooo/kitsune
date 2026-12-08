@@ -1397,6 +1397,12 @@
   :root[zero]:not([zero-motion="off"]) :is(.animatable-menupopup, panel[type="arrow"]) { transform: none !important; }
 }
 
+/* Las barras de aviso (importar de otro navegador, una web que pide algo): con las animaciones de Windows apagadas,
+   Gecko las pone de golpe (sin su clase .animated); en Zero entran fundiéndose. Solo en ese caso: con .animated, Gecko
+   espera al final de su propia transición para quitarlas, y no hay que pisársela. */
+:root[zero]:not([zero-motion="off"]) notification-message:not(.animated) { transition: opacity var(--zero-t-fade) var(--zero-soft); }
+@starting-style { :root[zero]:not([zero-motion="off"]) notification-message:not(.animated) { opacity: 0; } }
+
 /* ---------------------------------------------------------------- el menú de Kitsune (≡) en Zero */
 
 /* Una hoja clara de esquinas redondas, como los ajustes de Zero, con las filas redondeadas y el
