@@ -11,6 +11,7 @@ import { userOf, paintUser } from './zero-who.sys.mjs';
 import { lightIcon } from './zero-icon.sys.mjs';
 import { prefName, PREFS, WINDOW_ROWS, windowStep, windowFor } from './zero-config.sys.mjs';
 import { isEmptyPage } from './zero-island.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 // El icono de una pestaña vacía: el de la pestaña nueva del navegador. La que abre al arrancar (en blanco)
 // no trae ninguno y salía la inicial de «Nueva pestaña» (Risco, 15-10).
@@ -144,7 +145,8 @@ function fill(win, st, tab, node) {
 }
 
 const calm = { duration: 460, easing: 'cubic-bezier(.32, .72, 0, 1)' };
-const quiet = win => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Sin movimiento solo si se eligió así (zero-motion «off»): con «reducir movimiento» también se funde y se abre.
+const quiet = win => !animates(win);
 
 function fadeIn(win, node) {
   if (quiet(win)) return;

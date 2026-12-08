@@ -44,6 +44,7 @@ export const PREFS = Object.freeze({
   lightTransition: 'light.transition', // minutos de cada transición (string)
   lightScheme: 'light.scheme',        // con la luz, el «Estilo»: 'auto' (claro de día, oscuro de noche) | 'light' | 'dark'
   webTransparent: 'web.transparent',  // experimental: las páginas sin fondo propio dejan ver el material
+  motion: 'motion',                   // 'auto' (según «reducir movimiento» del sistema) | 'full' | 'soft' | 'off' (zero-motion)
 });
 
 export const DEFAULTS = Object.freeze({ always: false, inherit: true, variant: 'nacar', backdrop: 'auto', backgroundImage: '', backgroundOpacity: '1', focus: true, volume: '1', islandIcons: false,
@@ -51,7 +52,7 @@ export const DEFAULTS = Object.freeze({ always: false, inherit: true, variant: '
   silence: false, silenceNotify: true, silenceBlock: true, silenceBlocked: '', silenceOnlyWork: false, silenceScroll: true,
   sounds: false, soundsLevels: '{"lluvia":0.5}', soundsPause: true, welcomed: false, railIcons: false, railWindow: false, shortcutsWindow: true, hints: true, growAt: '',
   material: 'auto', surfaceOpacity: '0.85', surfaceTint: '0.7', light: 'solar', lightCoords: '', lightClock: '07:30-19:30', lightPeriod: 'dia',
-  lightTransition: '50', lightScheme: 'auto', webTransparent: false });
+  lightTransition: '50', lightScheme: 'auto', webTransparent: false, motion: 'auto' });
 
 /** Cuántas filas se ven a la vez con «de 3 en 3». */
 export const WINDOW_ROWS = 3;

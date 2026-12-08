@@ -12,6 +12,7 @@
  * - kitsune.zero.shortcuts: { perfil: [{ url, title, icon }] }, en el orden en que se ven.
  */
 import { prefName, PREFS, WINDOW_ROWS, windowStep } from './zero-config.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const PREF = 'shortcuts';
@@ -78,7 +79,7 @@ function layoutWindow(win, st, instant = false) {
   st.list.toggleAttribute('zero-window', on);
   st.window.index = on ? windowStep(st.window.index, 0, count) : 0;
   const top = on ? (st.list.children[st.window.index]?.offsetTop ?? 0) : 0;
-  st.list.scrollTo({ top, behavior: instant || win.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  st.list.scrollTo({ top, behavior: instant || !animates(win) ? 'instant' : 'smooth' });
   st.list.toggleAttribute('more-up', on && st.window.index > 0);
   st.list.toggleAttribute('more-down', on && st.window.index + WINDOW_ROWS < count);
 }

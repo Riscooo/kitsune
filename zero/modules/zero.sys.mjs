@@ -9,6 +9,7 @@
  * lista «pieces». El CSS, zero.css, solo se carga en las ventanas con Zero.
  */
 import { readPrefs, PREFS, prefName, shortcutText } from './zero-config.sys.mjs';
+import * as motion from './zero-motion.sys.mjs';
 import * as frame from './zero-frame.sys.mjs';
 import * as luz from './zero-luz.sys.mjs';
 import * as pane from './zero-pane.sys.mjs';
@@ -43,7 +44,8 @@ let host = null;
 // La lámina va la primera (detrás de todo, y así recibe ya la primera foto del marco); el cristal en
 // vivo, el último: se pone detrás de las piezas que ya están. El reparto, antes que los paneles que coloca. La luz y el material, antes que el marco: el marco
 // elige el fondo y el modo (claro u oscuro) con lo que ellos digan.
-const pieces = [pane, luz, frame, island, rail, grab, profiles, shortcuts, stats, music, audio, mark, reparto, notas, asistente, rotulador, estudio, pomodoro, silence, sounds, downloads, media, glass, bienvenida];
+// El movimiento, antes que nada: las demás miran cuánto pueden moverse.
+const pieces = [motion, pane, luz, frame, island, rail, grab, profiles, shortcuts, stats, music, audio, mark, reparto, notas, asistente, rotulador, estudio, pomodoro, silence, sounds, downloads, media, glass, bienvenida];
 const decorated = new WeakSet();
 const starting = new WeakSet(); // ventanas que ya esperan a terminar de arrancar
 const early = new WeakSet();    // ventanas que ya se pintan en Zero y esperan a sus piezas
@@ -82,9 +84,9 @@ function sheet(win, on) {
 }
 
 /** Que nada aparezca de golpe: lo que llega (las piezas al entrar, las barras de Kitsune al salir)
- *  entra con un fundido corto, el de «aparecer» de Zero. Con «reducir movimiento», nada. */
+ *  entra con un fundido corto, el de «aparecer» de Zero. Un fundido no marea: solo sin movimiento, nada. */
 function fadeIn(win, ids, ms) {
-  if (ms < 2 || win.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (ms < 2 || !motion.animates(win)) return;
   for (const id of ids) win.document.getElementById(id)?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'cubic-bezier(.4, 0, .2, 1)' });
 }
 const fadeOf = win => parseFloat(win.getComputedStyle(win.document.documentElement).getPropertyValue('--zero-t-fade')) || 0;
@@ -162,6 +164,7 @@ async function decorate(win) {
     root.setAttribute('zero', '');
     // La luz y el material, desde el primer fotograma (y el modo, el que diga la luz si manda ella).
     try { luz.early(win, host); } catch (error) { console.error('Kitsune Zero: luz', error); }
+    motion.early(win, host);
     root.setAttribute('zero-variant', frame.effectiveVariant(first.variant, root));
     const backdrop = frame.knownBackdrop(first.backdrop, first.variant);
     if (backdrop) root.setAttribute('zero-backdrop', backdrop);
@@ -180,7 +183,7 @@ async function decorate(win) {
   if (!win.gBrowser || !win.gBrowserInit?.delayedStartupFinished) await win.delayedStartupPromise;
   if (decorated.has(win) || !win.gBrowser || !win.toolbar?.visible) {
     if (early.delete(win)) {
-      for (const name of ['zero', 'zero-backdrop', 'zero-sol', 'zero-sol-scheme', 'zero-sol-style', 'zero-material', 'zero-web-clear']) win.document.documentElement.removeAttribute(name);
+      for (const name of ['zero', 'zero-backdrop', 'zero-sol', 'zero-sol-scheme', 'zero-sol-style', 'zero-material', 'zero-web-clear', 'zero-motion']) win.document.documentElement.removeAttribute(name);
       sheet(win, false);
     }
     return;

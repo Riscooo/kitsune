@@ -9,6 +9,7 @@
 import { prefName, PREFS } from './zero-config.sys.mjs';
 import { userOf, paintUser } from './zero-who.sys.mjs';
 import { lightIcon } from './zero-icon.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const NO_ICON = 'chrome://global/skin/icons/defaultFavicon.svg';
@@ -115,7 +116,7 @@ export function attach(win, ctx = {}) {
     if (text.textContent !== value) {
       const first = !st.painted;
       text.textContent = value;
-      if (!first && !win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!first && animates(win)) {
         for (const part of [text, icon]) part.animate([{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'none' }], { duration: 260, easing: 'cubic-bezier(.4, 0, .2, 1)' });
       }
     }

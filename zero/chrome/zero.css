@@ -34,18 +34,27 @@
   --zero-t-ink: 420ms;   /* el texto que pasa de blanco a tinta y vuelve */
   --zero-wait: 90ms;     /* al cerrar, lo que espera la forma a que se vaya el contenido */
   --zero-enter: 140ms;   /* al abrir, lo que espera el contenido a que empiece la forma */
+  /* Cuánto viaja lo que entra o sale de lejos (una hoja que llega desde un lado, la isla que sube): 1 con todo el
+     movimiento, 0 con el suave (zero-motion). Los desplazamientos cortos (unos píxeles) y los fundidos no lo usan. */
+  --zero-travel: 1;
+  /* Para lo que aparece: el punto de partida, cerca (unos píxeles y un 3 % más pequeño). */
+  --zero-rise: 6px;
+  --zero-shrink: .97;
 }
-@media (prefers-reduced-motion: reduce) {
-  :root[zero] { --zero-t-morph: 1ms; --zero-t-fade: 1ms; --zero-t-move: 1ms; --zero-t-color: 1ms; --zero-t-ink: 1ms; --zero-wait: 0ms; --zero-enter: 0ms; }
-  /* Lo que lleva tiempos propios (los colores, la marca, los interruptores…), también. */
-  :root[zero] :is(#navigator-toolbox, #navigator-toolbox *, #tabbrowser-tabbox, #tabbrowser-tabpanels, #tabbrowser-tabpanels > .browserSidebarContainer,
-                  #zero-lights, #zero-lights *, #zero-grow, #zero-grow *, #zero-rail, #zero-rail *, #zero-mark, #zero-mark *,
-                  #zero-settings, #zero-settings *, #zero-settings *::after, #sidebar-box),
-  :root[zero] :is(#navigator-toolbox, #zero-rail, #zero-grow, #zero-settings) *::after,
-  :root[zero] #navigator-toolbox #nav-bar::before {
-    transition-duration: 1ms !important; transition-delay: 0ms !important;
-    animation: none !important;
-  }
+/* El movimiento (zero-motion.sys.mjs; Risco, 08-12: «hay muchas cosas que salen de manera abrupta»). Con «reducir
+   movimiento» en el sistema, Zero sigue fundiéndose, cambiando de forma y destapándose con sus tiempos: solo deja de
+   viajar lejos y de ampliar (lo que marea). Sin movimiento solo si se elige en los ajustes. */
+:root[zero][zero-motion="soft"] { --zero-travel: 0; --zero-shrink: 1; }
+:root[zero][zero-motion="off"] { --zero-t-morph: 1ms; --zero-t-fade: 1ms; --zero-t-move: 1ms; --zero-t-color: 1ms; --zero-t-ink: 1ms; --zero-wait: 0ms; --zero-enter: 0ms;
+                                 --zero-travel: 0; --zero-rise: 0px; --zero-shrink: 1; }
+/* Sin movimiento, lo que lleva tiempos propios (los colores, la marca, los interruptores…), también. */
+:root[zero][zero-motion="off"] :is(#navigator-toolbox, #navigator-toolbox *, #tabbrowser-tabbox, #tabbrowser-tabpanels, #tabbrowser-tabpanels > .browserSidebarContainer,
+                                   #zero-lights, #zero-lights *, #zero-grow, #zero-grow *, #zero-rail, #zero-rail *, #zero-mark, #zero-mark *,
+                                   #zero-settings, #zero-settings *, #zero-settings *::after, #sidebar-box),
+:root[zero][zero-motion="off"] :is(#navigator-toolbox, #zero-rail, #zero-grow, #zero-settings) *::after,
+:root[zero][zero-motion="off"] #navigator-toolbox #nav-bar::before {
+  transition-duration: 1ms !important; transition-delay: 0ms !important;
+  animation: none !important;
 }
 
 /* El anillo de luz del cristal: un filo continuo, más vivo arriba a la izquierda y abajo a la derecha.
@@ -675,7 +684,7 @@
 #zero-engines > button:hover { background-color: rgba(255, 255, 255, .14); }
 #zero-engines > button[current] { background-color: rgba(255, 255, 255, .2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .45); }
 #zero-engines > button > img { width: 18px; height: 18px; border-radius: 4px; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #zero-engines { transition-duration: 1ms; } }
+:root[zero-motion="off"] #zero-engines { transition-duration: 1ms; }
 #main-window[zero] #tabbrowser-tabpanels { transition: opacity var(--zero-t-fade) var(--zero-soft), scale var(--zero-t-move) var(--zero-calm); }
 /* Al ir a una pestaña vacía la tarjeta se va al momento: lo que se fundiría ya es la página nueva aún sin
    pintar (negra), y si el dibujo se paraba a medias se quedaba así (Risco, 15-10). Al volver a una web, sí
@@ -913,7 +922,7 @@
 #zero-profiles[confirming] .zero-profile-confirm { display: flex; }
 #zero-profiles[confirming] .zero-profile-foot { display: none; }
 #zero-profiles .zero-profile-question { font: 500 12.5px/1.4 system-ui, sans-serif; color: rgba(255, 255, 255, .92); }
-@media (prefers-reduced-motion: reduce) { #zero-profiles, #zero-mode > button { transition-duration: 1ms; } }
+:root[zero-motion="off"] #zero-profiles, :root[zero-motion="off"] #zero-mode > button { transition-duration: 1ms; }
 /* Los accesos directos: una pastilla con sus iconos (como los del raíl) y un «+» abajo. */
 #zero-dock > #zero-shortcuts { display: flex; flex-direction: column; gap: 4px; padding: 6px 5px; }
 #zero-shortcuts .zero-shortcut-list { display: flex; flex-direction: column; gap: 4px; }
@@ -1007,7 +1016,7 @@
 #zero-mini .zero-mini-next { --zero-icon: url("chrome://global/skin/media/skip-forward.svg"); }
 #zero-mini .zero-mini-open { --zero-icon: url("chrome://global/skin/icons/arrow-up.svg"); }
 #zero-mini .zero-mini-close { --zero-icon: url("chrome://global/skin/icons/close.svg"); }
-@media (prefers-reduced-motion: reduce) { :is(#zero-music-services, #zero-music, #zero-mini) { transition-duration: 1ms; } }
+:root[zero-motion="off"] :is(#zero-music-services, #zero-music, #zero-mini) { transition-duration: 1ms; }
 
 #zero-rail [hidden] { display: none !important; }
 #zero-rail .zero-sep { flex: none; height: 1px; margin: 3px 6px; background: rgba(255, 255, 255, .3); transition: background-color var(--zero-t-ink) var(--zero-soft); }
@@ -1449,7 +1458,7 @@
   --zero-pomo-wait: 130ms;
   transition: width var(--zero-t-morph) var(--zero-calm) var(--zero-pomo-wait), opacity var(--zero-t-fade) var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm), color var(--zero-t-ink) var(--zero-soft);
 }
-@media (prefers-reduced-motion: reduce) { #zero-pomo { --zero-pomo-wait: 0ms; } }
+:root[zero-motion="off"] #zero-pomo { --zero-pomo-wait: 0ms; }
 #zero-pomo:is(:hover, :focus-within) { width: 140px; transition-delay: 0ms; }
 /* En pausa, la hora a media luz (sin decir «En pausa»: lo dice el anillo). */
 #zero-pomo[paused] .zero-pomo-label { opacity: .55; }
@@ -1554,9 +1563,7 @@
 :is(#zero-break, #zero-blocked) .zero-hold-fill { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255, 255, 255, .24); transition: width 220ms var(--zero-soft); }
 :is(#zero-break, #zero-blocked) .zero-hold.holding .zero-hold-fill { width: 100%; transition: width 1500ms linear; }
 :is(#zero-break, #zero-blocked) .zero-hold-text { position: relative; }
-@media (prefers-reduced-motion: reduce) {
-  #zero-break, #zero-break *, #zero-blocked, #zero-blocked *, #zero-pomo, #zero-pomo *, #zero-pomo *::before, #zero-notch::after { animation: none !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
-}
+:root[zero-motion="off"] #zero-break, :root[zero-motion="off"] #zero-break *, :root[zero-motion="off"] #zero-blocked, :root[zero-motion="off"] #zero-blocked *, :root[zero-motion="off"] #zero-pomo, :root[zero-motion="off"] #zero-pomo *, :root[zero-motion="off"] #zero-pomo *::before, :root[zero-motion="off"] #zero-notch::after { animation: none !important; transition-duration: 1ms !important; transition-delay: 0ms !important; }
 
 /* ---------------------------------------------------------------- tinta sobre el marco claro */
 
@@ -1723,7 +1730,7 @@
 }
 #zero-split-drop[side="left"]::after { left: 25%; }
 #zero-split-drop[side="right"]::after { left: 75%; }
-@media (prefers-reduced-motion: reduce) { #zero-split-drop::before, #zero-split-drop::after { transition: none; } }
+:root[zero-motion="off"] #zero-split-drop::before, :root[zero-motion="off"] #zero-split-drop::after { transition: none; }
 
 /* El asa de la página (zero-grab): una barrita bajo la web, como la de un iPad, que se agarra y se lleva a un lado
    (vista dividida) o fuera de la ventana. Con la web a toda la ventana, en una pestaña vacía o con un vídeo a
@@ -1744,7 +1751,7 @@
 :root[zero-frame-ink] #zero-grab:is(:hover, [grabbing])::before { background: rgba(29, 35, 33, .6); }
 /* Al filo de la ventana: el aviso cubre toda la ventana. */
 #zero-split-drop[side="window"]::before { inset: 6px; }
-@media (prefers-reduced-motion: reduce) { #zero-grab::before { transition: none; } }
+:root[zero-motion="off"] #zero-grab::before { transition: none; }
 
 /* ---------------------------------------------------------------- los fondos que pinta Zero (Dani, 15-10) */
 
@@ -2086,7 +2093,7 @@
 #zero-sound .zero-sound-note::before { content: ""; position: absolute; inset: 5px; background-color: currentColor; mask: url("chrome://global/skin/media/audio.svg") center / contain no-repeat; opacity: .8; }
 #zero-sound .zero-sound-music > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 #zero-sound .zero-sound-music-name { font-size: 11px; color: var(--zero-piece-quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { #zero-sound, #zero-dock .zero-sound-button::after { transition-duration: 1ms !important; animation: none !important; } }
+:root[zero-motion="off"] #zero-sound, :root[zero-motion="off"] #zero-dock .zero-sound-button::after { transition-duration: 1ms !important; animation: none !important; }
 #zero-sound .zero-sound-fav[letter] { background: #5f7d8c; color: #fff; font: 700 10.5px system-ui, sans-serif; }
 
 /* ---------------------------------------------------------------- la música en Sobrio (Risco, 15-10: «rediseñar lo de la música») */
@@ -2279,7 +2286,7 @@
   #zero-stats .zero-heat { grid-template-columns: repeat(14, minmax(0, 1fr)); }
   #zero-stats .zero-heat-week:nth-child(-n + 13) { display: none; }
 }
-@media (prefers-reduced-motion: reduce) { #zero-stats, #zero-stats * { transition-duration: 1ms !important; animation: none !important; } }
+:root[zero-motion="off"] #zero-stats, :root[zero-motion="off"] #zero-stats * { transition-duration: 1ms !important; animation: none !important; }
 
 /* ---------------------------------------------------------------- de 3 en 3 (Risco, 9-11) */
 
@@ -2441,7 +2448,7 @@
 #zero-ia .zero-ia-send::before { content: ""; width: 16px; height: 16px; background-color: currentColor; mask: url("chrome://global/skin/icons/arrow-up.svg") center / contain no-repeat; }
 #zero-ia .zero-ia-send[stop]::before { width: 11px; height: 11px; mask: none; border-radius: 2px; }
 #zero-ia[no-claude] footer { opacity: .45; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { #zero-ia, #zero-ia *, #zero-wolf * { transition-duration: 1ms !important; animation: none !important; } }
+:root[zero-motion="off"] #zero-ia, :root[zero-motion="off"] #zero-ia *, :root[zero-motion="off"] #zero-wolf * { transition-duration: 1ms !important; animation: none !important; }
 
 /* ---------------------------------------------------------------- el reparto, el bloc, el rotulador y el estudio (Risco, 23-11) */
 
@@ -2678,7 +2685,7 @@
 #zero-ambiente .zero-switch[on]::after { transform: translateX(14px); }
 #zero-ambiente .zero-switch:focus-visible { outline: 2px solid #3a8f74; outline-offset: 2px; }
 /* Con «reducir movimiento» (el Windows de Risco), el panel solo se funde: sin crecer ni deslizarse. */
-@media (prefers-reduced-motion: reduce) { #zero-ambiente { scale: 1; translate: none; } .zero-ambiente-boton:active { scale: 1; } }
+:root[zero-motion="off"] #zero-ambiente { scale: 1; translate: none; } :root[zero-motion="off"] .zero-ambiente-boton:active { scale: 1; }
 /* El primer arranque: una tarjeta junto a lo que cuenta, y un aro alrededor. */
 #zero-bienvenida { position: fixed; inset: 0; z-index: 15; pointer-events: none; opacity: 0; transition: opacity 300ms var(--zero-soft); }
 #zero-bienvenida[open] { opacity: 1; }
@@ -2695,7 +2702,7 @@
 #zero-bienvenida .zb-seguir { background: #2f7d64; color: #fff; }
 #zero-bienvenida button:focus-visible { outline: 2px solid #3fa383; outline-offset: 2px; }
 #zero-bienvenida button[hidden] { display: none; }
-@media (prefers-reduced-motion: reduce) { :is(#zero-notas, #zero-rotulador, #zero-estudio, #zero-bienvenida), :is(#zero-notas, #zero-rotulador, #zero-estudio, #zero-bienvenida) * { transition-duration: 1ms !important; animation: none !important; } }
+:root[zero-motion="off"] :is(#zero-notas, #zero-rotulador, #zero-estudio, #zero-bienvenida), :root[zero-motion="off"] :is(#zero-notas, #zero-rotulador, #zero-estudio, #zero-bienvenida) * { transition-duration: 1ms !important; animation: none !important; }
 
 /* ---------------------------------------------------------------- la luz y el material (zero-luz) */
 

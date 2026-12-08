@@ -17,6 +17,7 @@ import { PRESETS, view, normalize, toggle, skip, reset } from './zero-pomodoro.m
 import { prefName, PREFS } from './zero-config.sys.mjs';
 import { GlassPane } from './zero-glass.sys.mjs';
 import { sumar } from './zero-stats.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 /** De dónde sale la hora (las pruebas la adelantan). */
 export const clock = { now: () => Date.now() };
@@ -136,7 +137,8 @@ function buildRing(win, st) {
   GlassPane.attach(st.ring, win, st.host);
 }
 
-const still = win => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Sin movimiento solo si se eligió así (zero-motion «off»).
+const still = win => !animates(win);
 // Del centro del anillo (a la derecha de la píldora): crece y se encoge desde ahí.
 const ORIGIN = 'calc(100% - 16px) 50%';
 

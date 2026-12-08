@@ -13,6 +13,7 @@ import { lightOf, inkFor } from './zero-light.mjs';
 import { PREFS, prefName, variantOf, websiteScheme, darkensWebs } from './zero-config.sys.mjs';
 import { glassy } from './zero-material.mjs';
 import * as luz from './zero-luz.sys.mjs';
+import { animates, travels } from './zero-motion.sys.mjs';
 
 export { variantOf };
 
@@ -314,9 +315,17 @@ export function flip(win, change, first = null) {
   change();
   const last = panels.getBoundingClientRect();
   const ms = Math.max(before, move());
-  if (!first.width || !last.width || ms < 2 || win.matchMedia('(prefers-reduced-motion: reduce)').matches) return null;
+  if (!first.width || !last.width || ms < 2 || !animates(win)) return null;
   const dx = first.left - last.left, dy = first.top - last.top, sx = first.width / last.width, sy = first.height / last.height;
   if (Math.abs(dx) + Math.abs(dy) < 0.5 && Math.abs(sx - 1) < 0.001 && Math.abs(sy - 1) < 0.001) return null;
+  // Con «reducir movimiento» la web no viaja ni se amplía (eso es lo que marea): aparece en su sitio nuevo
+  // fundiéndose, sin saltar de golpe.
+  if (!travels(win)) {
+    const soft = Math.min(ms, 360);
+    const animation = panels.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: soft, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+    win.dispatchEvent(new win.CustomEvent('zero-move', { detail: { ms: soft } }));
+    return animation;
+  }
   // Sin deformar la web (Risco, 15-10: «los textos se deforman»): la misma escala en los dos ejes, la que
   // cubre donde estaba, centrada; lo que sobra se recorta (y si estaba en toda la ventana, ya lo recorta el
   // borde de la ventana, y así no se recorta su sombra al volver a ser tarjeta).
@@ -371,7 +380,7 @@ async function setFull(win, st, on) {
   const turn = st.fullTurn = (st.fullTurn ?? 0) + 1;
   // Al cambiar de verdad (y a la vista), primero la foto de cómo se ve; si mientras tanto se ha pedido
   // otra cosa, esta se queda en nada.
-  const changing = root.hasAttribute('zero-full') !== on && !win.document.hidden && !win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const changing = root.hasAttribute('zero-full') !== on && !win.document.hidden && animates(win);
   const bitmap = changing ? await photoOf(win) : null;
   if (turn !== st.fullTurn || !state.has(win)) { bitmap?.close?.(); return; }
   // Esc solo sirve (para dejar de ampliar) con la web ampliada; si no, ni se mira.

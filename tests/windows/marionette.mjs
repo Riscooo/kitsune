@@ -94,7 +94,10 @@ export function makeProfile(prefs = {}) {
   // El registro de perfiles del inicio (kitsune-profiles.json) va, de serie, en la carpeta de Kitsune de la persona
   // (%APPDATA%\Mozilla\Kitsune): cada perfil de prueba se apuntaba allí como un «Perfil» más, y su perfil de verdad
   // acababa con un contenedor por cada uno (22, Risco, 12-11). Las pruebas lo guardan en su propio perfil.
-  prefs = { 'kitsune.home.profilesRoot': dir, ...prefs }
+  // Lo mismo con el acceso «Navegación privada de Kitsune Zero» del menú Inicio: cada perfil nuevo lo crea al arrancar
+  // (StartupOSIntegration) apuntando a su propio private_browsing.exe y pisa el de la persona (07-12: el suyo acabó
+  // apuntando a la beta 9 de pruebas). Con esta preferencia el motor da el acceso por creado y no lo toca.
+  prefs = { 'kitsune.home.profilesRoot': dir, 'browser.privacySegmentation.createdShortcut': true, ...prefs }
   const lines = Object.entries(prefs).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
   fs.writeFileSync(path.join(dir, 'user.js'), lines.join('\n') + '\n')
   return dir

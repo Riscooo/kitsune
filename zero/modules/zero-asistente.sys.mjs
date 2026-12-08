@@ -22,6 +22,7 @@
  *   zero-ia-navegar). El del panel no: el lobo lee webs que no son de fiar (herramientasDelPanel/herramientasDeFuera).
  */
 import { prefName } from './zero-config.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 import { parse } from './zero-ia-texto.mjs';
 import { validar, combinar, crearReproductor, catalogo } from './zero-lobo.mjs';
 import { iniciarServidor, datosParaClaudeCode } from './zero-ia-mcp.sys.mjs';
@@ -116,7 +117,7 @@ async function crearAnimacion(json) {
 
 /** Un lobo en un <canvas>: su reproductor y su bucle, que duerme cuando no hay nada que mover. */
 function loboEn(win, canvas, tamaño, escala) {
-  const lobo = { canvas, tamaño, escala, player: null, timer: 0, vivo: false, quiet: win.matchMedia('(prefers-reduced-motion: reduce)').matches };
+  const lobo = { canvas, tamaño, escala, player: null, timer: 0, vivo: false, quiet: !animates(win) };
   const entera = () => Math.max(1, Math.round(escala * (win.devicePixelRatio || 1)));
   lobo.preparar = () => {
     if (!shared.datos) return;

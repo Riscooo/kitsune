@@ -14,6 +14,7 @@
  * watch?(fn) → dejar, when?() → si sale }.
  */
 import { prefName, PREFS, readPrefs, variantOf } from './zero-config.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const state = new WeakMap();      // ventana → { cleanups, mark, panel, … }
@@ -338,7 +339,8 @@ function rowNode(doc, row, undo) {
 }
 
 const calm = 'cubic-bezier(.32, .72, 0, 1)';
-const quiet = win => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Sin movimiento solo si se eligió así (zero-motion «off»): con «reducir movimiento» también se funde y se abre.
+const quiet = win => !animates(win);
 
 /** Una fila que llega: se abre su hueco y su contenido entra un poco después (nada de golpe). */
 function enter(win, node) {
