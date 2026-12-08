@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dayKey, lastDays, emptyData, sanitize, addTime, addSearch, addPage, prune, categoryOf, summarize, formatDuration } from '../zero/modules/zero-stats.mjs';
+import { dayKey, lastDays, emptyData, sanitize, addTime, addSearch, addPage, addCount, prune, categoryOf, siteName, summarize, compare, byMonth, shares, axis, CATEGORY_HUE, CATEGORIES, formatDuration } from '../zero/modules/zero-stats.mjs';
 
 // Las estadísticas de Zero (Risco, 9-11): dónde se pasa el tiempo, cuántas búsquedas y en qué se gasta.
 
@@ -65,6 +65,62 @@ test('the summary of a span sorts sites and categories by time and gives every d
   assert.equal(week.sites[0].site, 'docs.google.com');
   assert.equal(week.categories[0].id, 'study');
   assert.equal(week.categories[1].seconds, 1000);
+});
+
+test('class platforms keep their whole name and count as study (Risco, 08-12: his campus fell into «Otras»)', () => {
+  assert.equal(siteName('campus.digitechfp.com', 'digitechfp.com'), 'campus.digitechfp.com');
+  assert.equal(siteName('aulavirtual.educa.madrid.org', 'madrid.org'), 'aulavirtual.educa.madrid.org');
+  assert.equal(siteName('www.youtube.com', 'youtube.com'), 'youtube.com');
+  assert.equal(siteName('docs.google.com', 'google.com'), 'google.com');
+  assert.equal(siteName('www.ejemplo.org'), 'ejemplo.org');
+  assert.equal(categoryOf('campus.digitechfp.com'), 'study');
+  assert.equal(categoryOf('moodle.uam.es'), 'study');
+  assert.equal(categoryOf('digitechfp.com'), 'other');
+  assert.equal(categoryOf('campus.com'), 'other');
+});
+
+test('every category has a colour, and «En qué» never shows two with the same one', () => {
+  for (const { id } of CATEGORIES) if (id !== 'other') assert.ok(CATEGORY_HUE[id], id);
+  const list = [['study', 5000], ['ai', 3000], ['search', 1500], ['video', 1200], ['other', 900], ['music', 800], ['shop', 40]].map(([id, seconds]) => ({ id, seconds }));
+  const got = shares(list);
+  // «search» comparte tono con «ai» (más grande): se va a «Lo demás»; como mucho cuatro con nombre; «Otras», al final.
+  assert.deepEqual(got.map(s => s.id), ['study', 'ai', 'video', 'music', 'rest']);
+  assert.deepEqual(new Set(got.map(s => s.hue)).size, got.length);
+  const rest = got.at(-1);
+  assert.deepEqual(rest.folded.map(f => f.id), ['search', 'other', 'shop']);
+  assert.equal(rest.seconds, 1500 + 900 + 40);
+  assert.ok(Math.abs(got.reduce((a, s) => a + s.share, 0) - 1) < 1e-9);
+  // Lo de menos del 3 %, también a «Lo demás»; y sin nada, nada.
+  assert.deepEqual(shares([{ id: 'video', seconds: 990 }, { id: 'music', seconds: 10 }]).map(s => s.id), ['video', 'rest']);
+  assert.deepEqual(shares([]), []);
+});
+
+test('the axis ends on a round time above the highest column, with one to four lines', () => {
+  assert.deepEqual(axis(5 * 3600 + 100), { top: 6 * 3600, ticks: [2, 4, 6].map(h => h * 3600) });
+  assert.deepEqual(axis(40 * 60).ticks, [900, 1800, 2700]);
+  assert.equal(axis(0).top, 900);
+  assert.equal(axis(151 * 3600).top, 200 * 3600);
+  for (const max of [61, 3599, 7201, 23 * 3600, 400 * 3600]) {
+    const { top, ticks } = axis(max);
+    assert.ok(top >= max && ticks.length >= 1 && ticks.length <= 4 && ticks.at(-1) === top, String(max));
+  }
+});
+
+test('today is compared with yesterday up to the same hour, when yesterday was counted by hours', () => {
+  const data = emptyData();
+  addTime(data, '2026-12-07', 'a.com', 3000, 10);
+  addTime(data, '2026-12-07', 'a.com', 3000, 20);
+  addTime(data, '2026-12-08', 'a.com', 4500, 11);
+  assert.deepEqual(compare(data, '2026-12-08', 1, 12), { antes: 3000, cambio: 0.5 });
+  assert.deepEqual(compare(data, '2026-12-08', 1), { antes: 6000, cambio: -0.25 });
+});
+
+test('months carry their study time too', () => {
+  const data = emptyData();
+  addTime(data, '2026-11-30', 'a.com', 600); addCount(data, '2026-11-30', 'estudio', 300);
+  addTime(data, '2026-12-01', 'a.com', 900); addCount(data, '2026-12-01', 'estudio', 120);
+  addTime(data, '2026-12-02', 'a.com', 60);
+  assert.deepEqual(byMonth(summarize(data, '2026-12-02', 3).days), [{ month: '2026-11', seconds: 600, estudio: 300 }, { month: '2026-12', seconds: 960, estudio: 120 }]);
 });
 
 test('durations read like people say them', () => {

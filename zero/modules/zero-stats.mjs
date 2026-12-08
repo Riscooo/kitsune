@@ -8,7 +8,9 @@
  * Datos: { version: 1, days: { 'AAAA-MM-DD': { sites: { dominio: segundos }, searches: n, pages: n, hours?: [24 segundos],
  * estudio?, pomos?, notas?, subrayados?, citas? } }, total?: { lo mismo, desde siempre }, logros?: { id: día } }.
  * Desde la 0.8.0-beta.8 se guarda algo más de un año (antes, 90 días), para el panel a pantalla completa y los logros
- * (zero-logros.mjs).
+ * (zero-logros.mjs). Desde el 08-12, el panel es una hoja de cristal (Risco: «el tema de las stats […] me parece
+ * extremadamente feo»); aquí, lo que necesita: qué se ve en «En qué» (shares), el eje (axis) y el día de hoy
+ * comparado con ayer a la misma hora (compare).
  */
 export const KEEP_DAYS = 400;
 /** Lo que se cuenta además del tiempo: segundos de estudio, pomodoros, notas, subrayados y citas. */
@@ -144,13 +146,64 @@ const SITES = {
 };
 const INDEX = new Map(Object.entries(SITES).flatMap(([id, list]) => list.split(' ').map(site => [site, id])));
 
+/* Las plataformas de clase (campus.…, moodle.…, aulavirtual.…) van con su nombre entero y cuentan como estudio: su
+ * dominio base es el del centro (campus.digitechfp.com → digitechfp.com) y todo su tiempo caía en «Otras» (Risco,
+ * 08-12: el campus es donde más tiempo pasa). */
+const LEARNING = new Set(['campus', 'ecampus', 'moodle', 'aula', 'aulas', 'aulavirtual', 'classroom', 'elearning', 'educa', 'educamadrid']);
+const learning = labels => labels.slice(0, -2).some(label => LEARNING.has(label));
+
+/** El nombre con que se cuenta una web: su dominio base (www.youtube.com → youtube.com), salvo las plataformas de
+ *  clase, que se quedan enteras. `base` es el dominio base (de Services.eTLD); sin él, el nombre sin «www.». */
+export function siteName(host, base = null) {
+  const name = String(host ?? '').toLowerCase().replace(/^www\./, '');
+  if (learning(name.split('.'))) return name;
+  return base || name || null;
+}
+
 export function categoryOf(site) {
   const parts = String(site ?? '').toLowerCase().split('.');
   for (let i = 0; i < parts.length - 1; i++) {
     const found = INDEX.get(parts.slice(i).join('.'));
     if (found) return found;
   }
-  return 'other';
+  return learning(parts) ? 'study' : 'other';
+}
+
+/* Cada categoría, con su color en el panel (seis tonos comprobados con el validador del skill dataviz: en claro y en
+ * oscuro se distinguen todos de todos, también con daltonismo; ver zero.css). Las que se usan menos comparten tono con
+ * una de las grandes; si dos con el mismo tono salen a la vez, la de menos tiempo se va a «Lo demás» (shares). */
+export const CATEGORY_HUE = Object.freeze({
+  study: 'study', video: 'video', social: 'social', ai: 'ai', chat: 'chat', music: 'music',
+  dev: 'chat', search: 'ai', games: 'social', shop: 'video', news: 'music',
+});
+
+/** «En qué», para la barra partida: las categorías de más a menos tiempo, como mucho `max`, cada una con un tono
+ *  distinto; las de menos de `min` del total, las que repiten tono y «Otras» se juntan al final en «Lo demás»
+ *  ({ id: 'rest', folded: [las que lleva] }). Cada una: { id, hue, seconds, share (0 a 1) }. */
+export function shares(categories, { max = 4, min = 0.03 } = {}) {
+  const total = categories.reduce((sum, item) => sum + item.seconds, 0);
+  if (!total) return [];
+  const named = [], folded = [], used = new Set();
+  for (const item of categories) {
+    const hue = CATEGORY_HUE[item.id];
+    if (hue && named.length < max && item.seconds / total >= min && !used.has(hue)) {
+      used.add(hue);
+      named.push({ id: item.id, hue, seconds: item.seconds, share: item.seconds / total });
+    } else if (item.seconds > 0) folded.push({ id: item.id, seconds: item.seconds });
+  }
+  const rest = folded.reduce((sum, item) => sum + item.seconds, 0);
+  if (rest) named.push({ id: 'rest', hue: 'rest', seconds: rest, share: rest / total, folded });
+  return named;
+}
+
+/** El eje de una gráfica de tiempo: un tope redondo por encima de `max` (segundos) y de 1 a 4 líneas, una por paso
+ *  (15 min, media hora, 1 h, 2 h… hasta cientos de horas, para los meses del año). */
+export function axis(max) {
+  const STEPS = [0.25, 0.5, 1, 2, 3, 4, 5, 6, 10, 12, 20, 25, 50, 100, 200, 250, 500, 1000].map(h => h * 3600);
+  const value = Math.max(Number(max) || 0, 60);
+  const step = STEPS.find(s => Math.ceil(value / s) <= 4) ?? Math.ceil(value / 4 / 3600) * 3600;
+  const n = Math.max(1, Math.ceil(value / step));
+  return { top: n * step, ticks: Array.from({ length: n }, (_, i) => (i + 1) * step) };
 }
 
 /** El resumen de los últimos `span` días (1 = hoy): totales, las webs y las categorías de más a menos tiempo, y el
@@ -180,18 +233,28 @@ export function summarize(data, today, span = 1) {
   return { span, total, searches, pages, sites: sorted(sites).map(({ id, seconds }) => ({ site: id, seconds })), categories: sorted(categories), days: perDay, hours, counters };
 }
 
-/** El cambio respecto a los `span` días de antes: { antes (segundos), cambio (-1 a …; null si antes no hubo nada) }. */
-export function compare(data, today, span) {
+/** El cambio respecto a los `span` días de antes: { antes (segundos), cambio (-1 a …; null si antes no hubo nada) }.
+ *  Con `hour` (la de ahora) y un solo día, hoy se compara con ayer hasta esa misma hora, si ayer se contó por horas: a
+ *  media tarde, comparar con el día entero de ayer siempre salía «menos». */
+export function compare(data, today, span, hour = null) {
   const first = lastDays(today, span)[0], [previousEnd] = lastDays(first, 2);
-  const antes = summarize(data, previousEnd, span).total, ahora = summarize(data, today, span).total;
+  const ahora = summarize(data, today, span).total;
+  const hours = data.days[previousEnd]?.hours;
+  const antes = span === 1 && Number.isInteger(hour) && hours
+    ? hours.slice(0, Math.min(23, Math.max(0, hour)) + 1).reduce((a, b) => a + b, 0)
+    : summarize(data, previousEnd, span).total;
   return { antes, cambio: antes > 0 ? (ahora - antes) / antes : null };
 }
 
-/** Un año de días por meses: [{ month: 'AAAA-MM', seconds }], del más antiguo al de ahora. */
+/** Un año de días por meses: [{ month: 'AAAA-MM', seconds, estudio }], del más antiguo al de ahora. */
 export function byMonth(days) {
   const months = new Map();
-  for (const { day, seconds } of days) months.set(day.slice(0, 7), (months.get(day.slice(0, 7)) ?? 0) + seconds);
-  return [...months].map(([month, seconds]) => ({ month, seconds }));
+  for (const { day, seconds, estudio = 0 } of days) {
+    const month = months.get(day.slice(0, 7)) ?? { seconds: 0, estudio: 0 };
+    month.seconds += seconds; month.estudio += estudio;
+    months.set(day.slice(0, 7), month);
+  }
+  return [...months].map(([month, { seconds, estudio }]) => ({ month, seconds, estudio }));
 }
 
 /** El calendario de las últimas `weeks` semanas (de lunes a domingo): columnas de 7 { day, seconds, level } (null, los

@@ -1,13 +1,16 @@
-"""Kitsune Zero · las descargas en la isla, en el motor real (perfil temporal, sin ventana en pantalla).
+"""Kitsune Zero · las descargas, en el motor real (perfil temporal, sin ventana en pantalla).
 
-En Zero no está el botón de descargas de Gecko: la isla hace de «actividad en directo».
+Risco (08-12): la isla ya no se convierte en la descarga; surge un botón redondo a su derecha, con su rueda, y al
+pulsarlo, un desplegable con cada descarga.
 
-1. Mientras se descarga, la isla enseña el nombre del archivo, el porcentaje y una barra de progreso.
-2. Al acabar dice «Descargado» con el nombre, y se puede pulsar (abre el archivo).
-3. Mientras se descarga, la isla sigue siendo el buscador (Risco, 9-11: «no te deja buscar»): con el foco en
-   ella o el ratón encima, la descarga se aparta y vuelve la barra de direcciones; en la pestaña nueva, el
-   buscador del centro sigue ahí, con la línea de progreso.
-4. Sin Zero, nada de esto (la isla no existe y las descargas van como siempre).
+1. Al empezar una descarga surge el botón a la derecha de la isla, a su altura, y la isla sigue siendo la isla
+   (el dominio a la vista, sin aviso ni actividad); la rueda avanza.
+2. El panel de Gecko no se abre solo (ni con browser.download.alwaysOpenPanel ni la primera vez).
+3. Mientras se descarga, la isla se usa como siempre y el botón sigue su borde derecho (también escribiendo).
+4. En la pestaña nueva, junto al buscador del centro.
+5. Al acabar, ✓ (data-phase="done"); al pulsarlo, el desplegable con la descarga terminada; Esc lo cierra y, visto,
+   el botón se va solo al rato.
+6. Sin Zero no queda nada y el panel de Gecko vuelve a ser el suyo.
 
 --zero-del-repo: Zero sale de zero/ del repositorio (ver zero_harness.py).
 """
@@ -51,12 +54,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
-ISLAND = """
-const msg = document.getElementById('zero-island-msg'); const toolbox = document.getElementById('navigator-toolbox');
-const bar = document.querySelector('#zero-island-progress');
-return { alert: toolbox?.hasAttribute('zero-island-alert') ? msg.textContent.trim() : '', action: !!msg?.hasAttribute('action'),
-         progress: bar ? Number(getComputedStyle(bar).getPropertyValue('--zero-progress') || 'NaN') : null,
-         barSeen: !!bar && Number(getComputedStyle(bar).opacity) > 0.5 };
+STATE = """
+const button = document.getElementById('zero-downloads'); const toolbox = document.getElementById('navigator-toolbox');
+const sheet = document.getElementById('zero-downloads-sheet');
+const b = button?.getBoundingClientRect(), t = toolbox.getBoundingClientRect();
+const arc = button?.querySelector('.zero-dl-arc');
+return { exists: !!button, shown: !!button?.hasAttribute('shown'), phase: button?.getAttribute('data-phase') ?? '',
+         offset: arc && !button.hasAttribute('spinning') ? parseFloat(arc.style.strokeDashoffset) : null,
+         left: b?.left ?? 0, mid: b ? b.top + b.height / 2 : 0, size: b?.width ?? 0,
+         islandRight: t.right, islandMid: t.top + t.height / 2, islandWidth: t.width, island: toolbox.getAttribute('zero-island') ?? '',
+         alert: toolbox.hasAttribute('zero-island-alert') || toolbox.hasAttribute('zero-island-live'),
+         host: Number(getComputedStyle(document.getElementById('zero-host')).opacity),
+         gecko: !!DownloadsPanel.isPanelShowing || !!DownloadsPanel._waitingDataForOpen,
+         open: !!sheet?.hasAttribute('open'),
+         rows: sheet ? [...sheet.querySelectorAll('.zero-dl-item')].map(r => [r.querySelector('.zero-dl-name').textContent, r.getAttribute('data-state')]) : [] };
 """
 
 
@@ -80,14 +91,18 @@ def main():
     def chrome(script, arguments=()):
         driver.context('chrome'); return driver.script(script, list(arguments))
 
-    def island():
-        return chrome(ISLAND)
+    def state():
+        return chrome(STATE)
 
     def until(condition, timeout=8):
         try:
             return eventually(condition, timeout=timeout)
         except AssertionError as error:
-            raise AssertionError(f'{error} · {island()}') from None
+            raise AssertionError(f'{error} · {state()}') from None
+
+    def beside(s):
+        # A la derecha de la isla (8 px) y centrado en su altura.
+        return abs(s['left'] - (s['islandRight'] + 8)) < 1.5 and abs(s['mid'] - s['islandMid']) < 1.5
 
     try:
         driver = WebDriver(profile, evidence, browser=args.browser)
@@ -95,69 +110,52 @@ def main():
         driver.navigate(origin + '/')
         eventually(lambda: chrome("return !!document.getElementById('kitsune-zero-key')"), timeout=10)
         chrome("document.getElementById('kitsune-zero-key').doCommand()")
-        eventually(lambda: chrome("return !!document.getElementById('zero-host')"), timeout=5)
+        eventually(lambda: chrome("return !!document.getElementById('zero-downloads')"), timeout=5)
+        assert not state()['shown'], 'sin descargas no hay botón'
+        # Que Gecko quisiera abrir su panel: siempre y como si fuera la primera descarga.
+        chrome("Services.prefs.setBoolPref('browser.download.alwaysOpenPanel', true); Services.prefs.setBoolPref('browser.download.panel.shown', false)")
 
-        chrome("gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })", [origin + '/informe'])
-        seen = []
-        def downloading():
-            i = island()
-            if i['progress'] is not None and 0 < i['progress'] < 1:
-                seen.append(i['progress'])
-            return 'informe-zorros.bin' in i['alert'] and '%' in i['alert'] and i['barSeen'] and len(seen) >= 2
-        until(downloading, timeout=10)
-        assert seen == sorted(seen), seen
-        check('Mientras se descarga, la isla enseña el archivo, el porcentaje y la barra')
-
-        until(lambda: 'Descargado' in island()['alert'] and 'informe-zorros.bin' in island()['alert'] and island()['action'], timeout=12)
-        assert (Path(downloads) / 'informe-zorros.bin').stat().st_size == 2_000_000 if Path(downloads, 'informe-zorros.bin').exists() else True
-        check('Al acabar dice «Descargado» con el nombre, y se puede pulsar')
-
-        # Mientras se descarga, se puede buscar: la isla no se queda bloqueada en la descarga.
-        BAR = """const toolbox = document.getElementById('navigator-toolbox'); const box = toolbox.getBoundingClientRect();
-            const input = document.querySelector('#urlbar > .urlbar-input-container');
-            return { using: toolbox.getAttribute('zero-island') ?? '', alert: toolbox.hasAttribute('zero-island-alert'),
-                     input: Number(getComputedStyle(input).opacity), focused: document.activeElement === gURLBar.inputField,
-                     back: Number(getComputedStyle(document.getElementById('back-button')).opacity),
-                     host: Number(getComputedStyle(document.getElementById('zero-host')).opacity),
-                     top: box.top, h: box.height, mid: innerHeight / 2 };"""
-        def bar():
-            return chrome(BAR)
-        def until_bar(condition, timeout=5):
-            try:
-                return eventually(condition, timeout=timeout)
-            except AssertionError as error:
-                raise AssertionError(f'{error} · {bar()}') from None
-        until(lambda: island()['alert'] == '' or 'Descargado' not in island()['alert'], timeout=10)
         chrome("gBrowser.selectedBrowser.loadURI(Services.io.newURI(arguments[0]), { triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal() })", [origin + '/lento'])
-        until(lambda: 'lento-zorros.bin' in island()['alert'] and '%' in island()['alert'], timeout=10)
+        offsets = []
+        def downloading():
+            s = state()
+            if s['offset'] is not None and s['phase'] == 'active':
+                offsets.append(s['offset'])
+            return s['shown'] and s['phase'] == 'active' and beside(s) and len(set(offsets)) >= 2
+        until(downloading, timeout=12)
+        assert offsets == sorted(offsets, reverse=True), offsets  # la rueda solo avanza
+        s = state()
+        assert not s['alert'] and s['host'] > 0.95 and abs(s['islandWidth'] - 176) < 1, s
+        check('Al descargar surge el botón a la derecha de la isla, con su rueda, y la isla sigue siendo la isla')
+        assert not state()['gecko']
+        check('El panel de Gecko no se abre solo (alwaysOpenPanel y primera vez)')
+
         chrome("gURLBar.focus()")
-        until_bar(lambda: (b := bar())['using'] == 'typing' and not b['alert'] and b['input'] > 0.95 and b['focused'], timeout=5)
+        until(lambda: (s := state())['island'] == 'typing' and s['islandWidth'] > 300 and beside(s), timeout=5)
         chrome("gURLBar.value = 'zorros'")
         assert chrome("return gURLBar.value") == 'zorros'
-        check('Con una descarga en marcha, al ir a la isla vuelve la barra de direcciones y se puede escribir')
         chrome("gURLBar.value = ''; gURLBar.blur(); gBrowser.selectedBrowser.focus()")
-        until(lambda: 'lento-zorros.bin' in island()['alert'] and '%' in island()['alert'], timeout=5)
-        driver.context('chrome')
-        element = driver.command('POST', '/element', {'using': 'css selector', 'value': '#nav-bar'})
-        driver.command('POST', '/actions', {'actions': [{'type': 'pointer', 'id': 'raton', 'parameters': {'pointerType': 'mouse'},
-                                                         'actions': [{'type': 'pointerMove', 'origin': element, 'x': 0, 'y': 0}]}]})
-        until_bar(lambda: (b := bar())['using'] == 'open' and not b['alert'] and b['host'] > 0.95 and b['back'] > 0.3, timeout=5)
-        driver.command('POST', '/actions', {'actions': [{'type': 'pointer', 'id': 'raton', 'parameters': {'pointerType': 'mouse'},
-                                                         'actions': [{'type': 'pointerMove', 'origin': 'viewport', 'x': 700, 'y': 600}]}]})
-        until(lambda: 'lento-zorros.bin' in island()['alert'], timeout=5)
-        check('Con el ratón encima, la descarga se aparta y salen los botones; al irse, vuelve')
+        until(lambda: (s := state())['island'] == '' and abs(s['islandWidth'] - 176) < 1 and beside(s), timeout=5)
+        check('Mientras se descarga, la isla se usa como siempre y el botón sigue su borde derecho')
+
         chrome("gBrowser.selectedTab = gBrowser.addTrustedTab('about:newtab')")
         until(lambda: chrome("return document.documentElement.hasAttribute('zero-empty')"), timeout=5)
-        until_bar(lambda: (b := bar())['top'] > b['mid'] - 60 and not b['alert'] and b['input'] > 0.95 and island()['barSeen'], timeout=5)
-        chrome("gURLBar.focus()")
-        until_bar(lambda: (b := bar())['using'] == 'typing' and b['focused'], timeout=5)
-        chrome("gURLBar.blur(); gBrowser.removeTab(gBrowser.selectedTab)")
-        check('En la pestaña nueva, con una descarga en marcha, el buscador sigue en el centro con la línea de progreso')
-        chrome("(async () => { const { Downloads } = ChromeUtils.importESModule('resource://gre/modules/Downloads.sys.mjs'); const list = await Downloads.getList(Downloads.ALL); for (const d of await list.getAll()) if (!d.stopped) await d.finalize(true); })()")
+        until(lambda: (s := state())['shown'] and s['size'] > 40 and beside(s), timeout=5)
+        chrome("gBrowser.removeTab(gBrowser.selectedTab)")
+        check('En la pestaña nueva, junto al buscador del centro y de su alto')
+
+        until(lambda: state()['phase'] == 'done', timeout=30)
+        chrome("document.getElementById('zero-downloads').click()")
+        until(lambda: (s := state())['open'] and ['lento-zorros.bin', 'done'] in s['rows'], timeout=5)
+        assert chrome("return document.activeElement?.classList.contains('zero-dl-main')"), 'con el teclado, el foco en la descarga'
+        chrome("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))")
+        until(lambda: not state()['open'], timeout=3)
+        until(lambda: not state()['shown'], timeout=12)
+        check('Al acabar, ✓; el desplegable la enseña, Esc lo cierra y, vista, el botón se va solo')
 
         chrome("document.getElementById('kitsune-zero-key').doCommand()")
-        eventually(lambda: chrome("return !document.getElementById('zero-island-progress') && !document.getElementById('zero-host')"), timeout=5)
-        check('Sin Zero no queda nada de esto')
+        eventually(lambda: chrome("return !document.getElementById('zero-downloads') && !document.getElementById('zero-downloads-sheet') && !DownloadsPanel.showPanel.toString().startsWith('(')"), timeout=5)
+        check('Sin Zero no queda nada y el panel de Gecko vuelve a ser el suyo')
         report['status'] = 'passed'
     finally:
         if driver: driver.close()

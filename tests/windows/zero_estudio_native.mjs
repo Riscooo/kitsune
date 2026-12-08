@@ -314,8 +314,9 @@ try {
     p.addCount(d, hoy, 'pomos', 3); p.addCount(d, hoy, 'subrayados', 4); s.sumar('notas', 1);`)
   await js(`$('.zero-stats-button').click()`)
   await until(() => box('zero-stats').then(b => b.open)); await sleep(1300)
-  const dash = await js(`const p = $('#zero-stats'), r = p.getBoundingClientRect(); return { full: Math.round(r.width) === win.innerWidth && Math.round(r.height) === win.innerHeight, dias: p.querySelectorAll('.zero-stats-day').length, logros: p.querySelectorAll('.zero-logro').length, hechos: p.querySelectorAll('.zero-logro[hecho]').length, semanas: p.querySelectorAll('.zero-heat-week').length, total: p.querySelector('.zero-stats-big b').textContent, delta: p.querySelector('.zero-stats-delta').textContent }`)
-  check('Las estadísticas ocupan toda la ventana, con su gráfica, el calendario y los logros', dash.full && dash.dias === 7 && dash.logros === 20 && dash.hechos >= 3 && dash.semanas === 27 && /h|min/.test(dash.total), dash)
+  // Desde el 08-12, una hoja que flota sobre la ventana (ya no la tapa entera ni lleva el calendario de cuadritos).
+  const dash = await js(`const p = $('#zero-stats'), h = p.querySelector('.zero-stats-sheet').getBoundingClientRect(); return { hoja: h.width < win.innerWidth && h.height <= win.innerHeight && h.x > 0, dias: p.querySelectorAll('.zero-stats-day').length, logros: p.querySelectorAll('.zero-logro').length, hechos: p.querySelectorAll('.zero-logro[hecho]').length, categorias: p.querySelectorAll('.zero-stats-split > i').length, webs: p.querySelectorAll('.zero-stats-sites > li').length, total: p.querySelector('.zero-stats-total').textContent, delta: p.querySelector('.zero-stats-delta').textContent }`)
+  check('Las estadísticas, en una hoja que flota sobre la ventana, con su gráfica, en qué, dónde y los logros', dash.hoja && dash.dias === 7 && dash.logros === 20 && dash.hechos >= 3 && dash.categorias >= 2 && dash.webs >= 3 && /h|min/.test(dash.total), dash)
   await shot('07-estadisticas')
   for (const [span, n] of [[1, 24], [30, 30], [365, 12]]) {
     await js(`$('#zero-stats [data-span="${span}"]').click()`); await sleep(250)
@@ -323,8 +324,9 @@ try {
     check(`La gráfica de ${span} día(s) tiene sus columnas`, got >= Math.min(n, 5) && got <= n, got)
   }
   await js(`$('#zero-stats [data-span="30"]').click()`); await sleep(900); await shot('08-estadisticas-30')
-  await js(`$('#zero-stats .zero-stats-scroll').scrollTop = 99999`); await sleep(300); await shot('09-logros')
-  const over = await js(`const p = $('#zero-stats .zero-stats-page'); const bad = []; for (const e of p.querySelectorAll('*')) { if (e.scrollWidth > e.clientWidth + 2 && !['I'].includes(e.tagName) && win.getComputedStyle(e).overflowX === 'visible' && e.clientWidth) bad.push(e.className + ' ' + e.scrollWidth + '>' + e.clientWidth); } return bad.slice(0, 5)`)
+  await js(`$('#zero-stats .zero-stats-body').scrollTop = 99999`); await sleep(300); await shot('09-logros')
+  // Sobresalen a propósito: las horas de la gráfica (en su margen), la fecha bajo cada columna y el anillo de la medalla siguiente.
+  const over = await js(`const p = $('#zero-stats .zero-stats-sheet'); const bad = []; for (const e of p.querySelectorAll('*')) { if (e.closest('.zero-stats-grid, .zero-stats-day, .zero-logro')) continue; if (e.scrollWidth > e.clientWidth + 2 && !['I'].includes(e.tagName) && win.getComputedStyle(e).overflowX === 'visible' && e.clientWidth) bad.push(e.className + ' ' + e.scrollWidth + '>' + e.clientWidth); } return bad.slice(0, 5)`)
   check('Nada se sale de su sitio', over.length === 0, over)
   await js(`win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
   check('Esc las cierra', await until(() => box('zero-stats').then(b => !b.open)).catch(() => false))
@@ -342,7 +344,9 @@ try {
   check('Traer basura no rompe nada', JSON.stringify(await js(`return mod('zero-copia.sys.mjs').ZeroCopia.traer({ version: 1, notas: [7, { id: '../x' }], subrayados: 'x', estudio: [null], estadisticas: 3 }, { espacios: [] })`)) === JSON.stringify({ notas: 0, subrayados: 0, paginas: 0, dias: 0 }))
   if (conCopia) {
     const file = path.join(profile, 'prueba.kitsune')
-    const c1 = await js(`const { KitsuneCopia } = ChromeUtils.importESModule('chrome://browser/content/kitsune-copia.sys.mjs'); await KitsuneCopia.save(win, { path: ${JSON.stringify(file)}, password: 'clave-de-copia', bookmarks: false, tabs: false }); const t = await IOUtils.readUTF8(${JSON.stringify(file)}); const a = mod('zero-notas-almacen.sys.mjs'); await a.borrar(a.lista('')[0].id); const { result } = await KitsuneCopia.load(win, { path: ${JSON.stringify(file)}, password: 'clave-de-copia', bookmarks: false, tabs: false }); return [/lula|biolog/i.test(t), result.notes, a.lista('').length]`)
+    // Que no lleve las notas en claro: palabras largas o con «é», que el base64 de lo cifrado no puede formar por azar
+    // (con /lula/i, de «célula», a veces salía en él y la prueba fallaba sin motivo).
+    const c1 = await js(`const { KitsuneCopia } = ChromeUtils.importESModule('chrome://browser/content/kitsune-copia.sys.mjs'); await KitsuneCopia.save(win, { path: ${JSON.stringify(file)}, password: 'clave-de-copia', bookmarks: false, tabs: false }); const t = await IOUtils.readUTF8(${JSON.stringify(file)}); const a = mod('zero-notas-almacen.sys.mjs'); await a.borrar(a.lista('')[0].id); const { result } = await KitsuneCopia.load(win, { path: ${JSON.stringify(file)}, password: 'clave-de-copia', bookmarks: false, tabs: false }); return [/célula|mitosis|biolog/.test(t), result.notes, a.lista('').length]`)
     check('La Copia de Kitsune lleva las notas cifradas y las devuelve', c1[0] === false && c1[1] === 1 && c1[2] === 1, c1)
   }
   const rec = await js(`const a = mod('zero-notas-almacen.sys.mjs'); Services.prefs.clearUserPref('kitsune.zero.copia.ultima'); const pocas = a.tocaCopia(); const ids = [1, 2, 3, 4, 5].map(n => a.crear({ titulo: 'Nota ' + n })); const si = a.tocaCopia(); a.copiaLuego(); const luego = a.tocaCopia(); for (const i of ids) await a.borrar(i); Services.prefs.clearUserPref('kitsune.zero.copia.luego'); return [pocas, si, luego]`)

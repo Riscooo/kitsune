@@ -14,6 +14,7 @@
  * watch?(fn) → dejar, when?() → si sale }.
  */
 import { prefName, PREFS, readPrefs, variantOf } from './zero-config.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const state = new WeakMap();      // ventana → { cleanups, mark, panel, … }
@@ -150,6 +151,24 @@ function zeroSection(win, host) {
         set: value => prefs.setStringPref(prefName(prefix, PREFS.backgroundOpacity), String(Math.max(0.2, value))),
         when: () => ['space', 'mist', 'photo'].includes(win.document.documentElement.getAttribute('zero-backdrop')),
         watch: watchPref(PREFS.backgroundOpacity),
+      },
+      {
+        // Cuánto se mueve Zero (Risco, 08-12: «hay muchas cosas que salen de manera abrupta»). Con las animaciones de
+        // Windows apagadas, Zero ya no se queda quieto: va en Suave (fundidos y formas, sin viajes largos). Completo, como
+        // si estuvieran encendidas; Mínimo, casi nada (el «reducir movimiento» de antes).
+        kind: 'segment', id: PREFS.motion,
+        label: host.t('Movimiento', 'Motion'),
+        detail: host.t('Completo: todo viaja y cambia de forma. Suave: fundidos y formas, sin viajes largos; es el de serie si el sistema reduce las animaciones. Mínimo: casi nada se mueve.',
+                       'Full: everything travels and morphs. Soft: fades and shapes, no long trips; the default when the system reduces animations. Minimal: almost nothing moves.'),
+        options: [{ value: 'full', label: host.t('Completo', 'Full') }, { value: 'soft', label: host.t('Suave', 'Soft') }, { value: 'off', label: host.t('Mínimo', 'Minimal') }],
+        // Con «auto» se marca el que se está usando.
+        get: () => win.document.documentElement.getAttribute('zero-motion') ?? 'full',
+        set: value => prefs.setStringPref(prefName(prefix, PREFS.motion), value),
+        watch: fn => {
+          const observer = new win.MutationObserver(() => fn());
+          observer.observe(win.document.documentElement, { attributes: true, attributeFilter: ['zero-motion'] });
+          return () => observer.disconnect();
+        },
       },
       {
         kind: 'switch', id: PREFS.focus,
@@ -338,7 +357,8 @@ function rowNode(doc, row, undo) {
 }
 
 const calm = 'cubic-bezier(.32, .72, 0, 1)';
-const quiet = win => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Sin movimiento solo si se eligió así (zero-motion «off»): con «reducir movimiento» también se funde y se abre.
+const quiet = win => !animates(win);
 
 /** Una fila que llega: se abre su hueco y su contenido entra un poco después (nada de golpe). */
 function enter(win, node) {

@@ -16,15 +16,22 @@ la ventana a Zero y la devuelve, con las mismas pestañas. Diseño completo en
     dividida, la barra lateral de Gecko (historial, marcadores, extensiones) como otra tarjeta, los botones
     de ventana (en macOS, el verde pone la pantalla completa) y el velo del color de la web;
   - `zero-island`: la isla (la barra de navegación de Gecko, reestilada), sus avisos (`alert()`), la
-    línea de carga y las actividades en directo (las descargas, en `zero-downloads`); las barras de
-    aviso de Gecko salen de ella como tarjetas, y la de buscar en la página (solo CSS) flota abajo;
+    línea de carga y las actividades en directo (`activity()`); las barras de aviso de Gecko salen de
+    ella como tarjetas, y la de buscar en la página (solo CSS) flota abajo;
+  - `zero-downloads`: las descargas, fuera de la isla (Risco, 08-12): un botón redondo que surge a su
+    derecha y sigue su borde, con la rueda de la tanda, y su desplegable con cada descarga y su rueda
+    (abrir, mostrar en la carpeta, cancelar, reintentar, quitar, todas las descargas). En Zero, el panel
+    de Gecko no se abre solo. Lo puro (estados, textos, tipos de archivo, cuándo se ve el botón), en
+    `zero-downloads.mjs`;
   - `zero-rail`: el raíl de pestañas con efecto Dock (`zero-dock.mjs`) y los espacios del anfitrión;
   - `zero-profiles`: los perfiles (los espacios del anfitrión) en su pastilla, su ficha (nombre, correo,
     cuentas, icono, color, sesiones e imagen), el modo Currar/Chill y tu perfil sobre el buscador de la
     pestaña nueva;
   - `zero-shortcuts`: la pastilla de abajo, la del sonido (sin abrir pestañas);
   - `zero-music`: el reproductor de música (Spotify, SoundCloud…), con el ancho que pide cada web y
-    estirable desde su borde (el cálculo, puro, en `zero-music-fit.mjs`), y su minipanel flotante;
+    estirable desde su borde (el cálculo, puro, en `zero-music-fit.mjs`), y su minirreproductor flotante: una
+    bola con la portada y el aro de lo que lleva la canción que, con el ratón encima, crece en cápsula con sus
+    botones (dónde va, hacia dónde crece y el aro, puros, en `zero-music-mini.mjs`);
   - `zero-audio`: el panel de sonido (lo que suena en cada pestaña, silenciar y el volumen de Kitsune,
     que multiplica el de cada audio y vídeo; lo aplica su actor, `zero-audio-child.sys.mjs`);
   - `zero-mark`: los ajustes (la última pastilla de la columna);
@@ -47,8 +54,8 @@ la ventana a Zero y la devuelve, con las mismas pestañas. Diseño completo en
     con los ajustes de Gecko y añade «Luz y material» a los ajustes. Ver `docs/zero/luz.md`.
   Y dos pequeños que usan el raíl y la isla: `zero-who`, de qué usuario (contenedor) es una pestaña, y
   `zero-icon`, si un favicon es claro sobre transparente (para darle un fondo oscuro).
-  `zero-dock.mjs`, `zero-light.mjs`, `zero-music-fit.mjs`, `zero-pomodoro.mjs`, `zero-silence.mjs`,
-  `zero-sounds.mjs`, `zero-lobo.mjs`, `zero-stats.mjs`, `zero-logros.mjs`, `zero-cofre.mjs`, `zero-notas.mjs`, `zero-reparto.mjs`, `zero-estudio.mjs`, `zero-spotify.mjs`, `zero-sol.mjs`, `zero-material.mjs`, `zero-ia-texto.mjs`, `zero-ia-flujo.mjs`, `zero-ia-protocolo.mjs` y
+  `zero-dock.mjs`, `zero-light.mjs`, `zero-music-fit.mjs`, `zero-music-mini.mjs`, `zero-pomodoro.mjs`, `zero-silence.mjs`,
+  `zero-sounds.mjs`, `zero-lobo.mjs`, `zero-stats.mjs`, `zero-logros.mjs`, `zero-cofre.mjs`, `zero-notas.mjs`, `zero-reparto.mjs`, `zero-estudio.mjs`, `zero-spotify.mjs`, `zero-sol.mjs`, `zero-material.mjs`, `zero-downloads.mjs`, `zero-ia-texto.mjs`, `zero-ia-flujo.mjs`, `zero-ia-protocolo.mjs` y
   `zero-config.sys.mjs` son puros y se prueban con Node. Los `zero-ia-*` y `zero-asistente` son el asistente (ver
   «El asistente», abajo). El pomodoro, el silencio y los sonidos son
   opcionales y vienen apagados.

@@ -11,6 +11,7 @@ import { userOf, paintUser } from './zero-who.sys.mjs';
 import { lightIcon } from './zero-icon.sys.mjs';
 import { prefName, PREFS, WINDOW_ROWS, windowStep, windowFor } from './zero-config.sys.mjs';
 import { isEmptyPage } from './zero-island.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 // El icono de una pestaña vacía: el de la pestaña nueva del navegador. La que abre al arrancar (en blanco)
 // no trae ninguno y salía la inicial de «Nueva pestaña» (Risco, 15-10).
@@ -144,11 +145,16 @@ function fill(win, st, tab, node) {
 }
 
 const calm = { duration: 460, easing: 'cubic-bezier(.32, .72, 0, 1)' };
-const quiet = win => win.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Sin movimiento solo si se eligió así (zero-motion «off»): con «reducir movimiento» también se funde y se abre.
+const quiet = win => !animates(win);
 
 function fadeIn(win, node) {
   if (quiet(win)) return;
-  node.animate([{ opacity: 0, transform: 'scale(.6)', filter: 'blur(3px)' }, { opacity: 1, transform: 'none', filter: 'none' }], calm);
+  // La fila también crece desde cero, como encoge al irse: la columna, centrada, se abre poco a poco en vez de saltar
+  // media fila de golpe (Risco, 08-12).
+  const height = node.isConnected ? node.getBoundingClientRect().height : 0;
+  const grow = height > 0 ? [{ height: '0px', marginBlock: '0px' }, { height: `${height}px` }] : [{}, {}];
+  node.animate([{ opacity: 0, transform: 'scale(.6)', filter: 'blur(3px)', ...grow[0] }, { opacity: 1, transform: 'none', filter: 'none', ...grow[1] }], calm);
 }
 
 /** La que se va se encoge y se desvanece en su sitio; luego se quita. */

@@ -9,6 +9,7 @@
 import { prefName, PREFS } from './zero-config.sys.mjs';
 import { userOf, paintUser } from './zero-who.sys.mjs';
 import { lightIcon } from './zero-icon.sys.mjs';
+import { animates } from './zero-motion.sys.mjs';
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const NO_ICON = 'chrome://global/skin/icons/defaultFavicon.svg';
@@ -115,7 +116,7 @@ export function attach(win, ctx = {}) {
     if (text.textContent !== value) {
       const first = !st.painted;
       text.textContent = value;
-      if (!first && !win.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!first && animates(win)) {
         for (const part of [text, icon]) part.animate([{ opacity: 0, filter: 'blur(2px)' }, { opacity: 1, filter: 'none' }], { duration: 260, easing: 'cubic-bezier(.4, 0, .2, 1)' });
       }
     }
@@ -160,7 +161,8 @@ export function attach(win, ctx = {}) {
   st.loading = new WeakMap(); // navegador → lo que está cargando (para no esperar a que llegue)
   const root = doc.documentElement;
   const setEmpty = () => {
-    if (state.get(win) !== st) return;
+    // Mientras se espera a que Gecko pinte la pestaña elegida (switchTo), nadie cambia la tarjeta antes de tiempo.
+    if (state.get(win) !== st || st.switchPending) return;
     const browser = win.gBrowser.selectedBrowser;
     const target = st.loading.get(browser) ?? browser.currentURI?.spec ?? '';
     const empty = isEmptyPage(win, target), was = root.hasAttribute('zero-empty');
@@ -180,9 +182,19 @@ export function attach(win, ctx = {}) {
       root.setAttribute('zero-leaving-empty', '');
       win.clearTimeout(st.leaving);
       st.leaving = win.setTimeout(() => root.removeAttribute('zero-leaving-empty'), 760);
+      // Se ha buscado algo desde la tarjeta: hasta que la web nueva se pinta, Gecko sigue enseñando la página de inicio
+      // de debajo (clara, con su bienvenida), y se colaba un destello blanco (Risco, 08-12, en su vídeo). La web espera
+      // escondida a que llegue su página (la isla ya sube y la línea de carga avanza) y entra fundida.
+      if ((st.loading.has(browser) || win.gBrowser.selectedTab.hasAttribute('busy')) && !doc.hidden) {
+        root.setAttribute('zero-arriving', '');
+        win.clearTimeout(st.arriving);
+        st.arriving = win.setTimeout(arrived, 1500); // una web lenta: a la vista con lo que lleve
+      }
     }
+    if (empty) arrived();
   };
-  st.cleanups.push(() => { win.clearTimeout(st.leaving); root.removeAttribute('zero-empty'); root.removeAttribute('zero-leaving-empty'); });
+  const arrived = () => { win.clearTimeout(st.arriving); root.removeAttribute('zero-arriving'); };
+  st.cleanups.push(() => { win.clearTimeout(st.leaving); arrived(); root.removeAttribute('zero-empty'); root.removeAttribute('zero-leaving-empty'); });
   // El buscador de siempre, con su icono delante del campo.
   const engine = el(doc, 'img', { class: 'zero-engine', alt: '' });
   navbar.append(engine);
@@ -270,6 +282,7 @@ export function attach(win, ctx = {}) {
         st.loading.delete(browser);
         setEmpty();
         stop();
+        arrived();
       }
     },
     onProgressChange(webProgress, request, curSelf, maxSelf, curTotal, maxTotal) {
@@ -279,7 +292,38 @@ export function attach(win, ctx = {}) {
   win.gBrowser.addProgressListener(loader);
   st.cleanups.push(() => win.gBrowser.removeProgressListener(loader));
   // Otra pestaña: la línea es la suya (cargando o no).
-  listen(win.gBrowser.tabContainer, 'TabSelect', () => { setEmpty(); if (win.gBrowser.selectedTab.hasAttribute('busy')) start(); else { win.clearInterval(st.creep); load.removeAttribute('on'); st.loadP = 0; } });
+  listen(win.gBrowser.tabContainer, 'TabSelect', () => { switchTo(); if (win.gBrowser.selectedTab.hasAttribute('busy')) start(); else { win.clearInterval(st.creep); load.removeAttribute('on'); st.loadP = 0; } });
+  // De la pestaña vacía a una web: Gecko sigue enseñando la pestaña de antes hasta que la nueva está pintada (unas
+  // décimas), y la tarjeta, al volver, enseñaba ese momento la página de inicio de debajo, clara y con su bienvenida
+  // (Risco, 08-12, en su vídeo: un destello blanco). La tarjeta vuelve cuando Gecko termina el cambio (TabSwitched),
+  // y la web nueva entra fundiéndose; entre dos webs, también un fundido corto, no un salto.
+  const switchTo = () => {
+    arrived();
+    win.clearTimeout(st.switchWait);
+    win.gBrowser.removeEventListener('TabSwitched', st.switched);
+    const wasEmpty = root.hasAttribute('zero-empty');
+    const switching = !!win.gBrowser._asyncTabSwitcher?.switchInProgress;
+    st.switchPending = false;
+    const done = () => {
+      win.clearTimeout(st.switchWait);
+      win.gBrowser.removeEventListener('TabSwitched', st.switched);
+      st.switchPending = false;
+      if (state.get(win) !== st) return;
+      setEmpty();
+      // (Desde la vacía ya se funde la tarjeta entera, con su transición.)
+      if (!wasEmpty && !root.hasAttribute('zero-empty') && animates(win) && !doc.hidden) {
+        const stack = win.gBrowser.selectedBrowser?.closest('.browserStack');
+        stack?.animate([{ opacity: 0.55 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+      }
+    };
+    // A una pestaña vacía se va al momento (la tarjeta se esconde: no hay nada que esperar), y sin cambio en marcha, también.
+    if (!switching || isEmptyPage(win, win.gBrowser.selectedBrowser.currentURI?.spec ?? '')) { done(); return; }
+    st.switchPending = true;
+    st.switched = () => done();
+    win.gBrowser.addEventListener('TabSwitched', st.switched);
+    st.switchWait = win.setTimeout(done, 600); // por si no llega (la ventana escondida, una pestaña que no pinta)
+  };
+  st.cleanups.push(() => { win.clearTimeout(st.switchWait); win.gBrowser.removeEventListener('TabSwitched', st.switched); });
   setEmpty();
   for (const part of [lock, icon]) part.addEventListener('click', siteInfo);
 
@@ -341,6 +385,13 @@ export function attach(win, ctx = {}) {
   // De las demás pestañas, a la isla solo le importa si usan la cámara o el micrófono.
   listen(win.gBrowser.tabContainer, 'TabAttrModified', event => { if (event.target.selected || event.detail?.changed?.includes('sharing')) soon(); });
   const progress = { onLocationChange: () => { setEmpty(); soon(); } };
+  // La web que llega (zero-arriving, arriba) entra cuando ya tiene su título: Gecko la pinta una décima después.
+  listen(win.gBrowser.tabContainer, 'TabAttrModified', event => {
+    if (!root.hasAttribute('zero-arriving') || !event.target.selected || !event.detail?.changed?.includes('label')) return;
+    if (!win.gBrowser.selectedBrowser.contentTitle) return; // (aún es la dirección, sin página)
+    win.clearTimeout(st.arriving);
+    st.arriving = win.setTimeout(arrived, 140);
+  });
   win.gBrowser.addProgressListener(progress);
   st.cleanups.push(() => win.gBrowser.removeProgressListener(progress));
 
