@@ -352,7 +352,7 @@ function paintMini(win, st) {
     ghost.classList.add('zero-mini-ghost');
     // Quieta en el giro que llevaba (con todo el movimiento, la portada gira como un vinilo).
     ghost.style.animation = 'none';
-    ghost.style.rotate = win.getComputedStyle(st.miniArt).rotate;
+    ghost.style.rotate = win.getComputedStyle(st.miniArt)?.rotate ?? '';
     st.disc.append(ghost);
     ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).finished
       .then(() => ghost.remove(), () => ghost.remove());
@@ -426,7 +426,7 @@ function paintRing(win, st, playing) {
   st.ringTimer = win.setTimeout(() => paintRing(win, st, true), Math.min(5000, Math.max(250, step)));
 }
 
-const cssMs = (win, name) => parseFloat(win.getComputedStyle(win.document.documentElement).getPropertyValue(name)) || 0;
+const cssMs = (win, name) => parseFloat(win.getComputedStyle(win.document.documentElement)?.getPropertyValue(name)) || 0;
 
 /** La bola, en su sitio: pegada por la izquierda si la cápsula crece a la derecha, y por la derecha si crece a la
  *  izquierda (así crece desde la bola, que no se mueve). */

@@ -312,7 +312,8 @@ function enterPomo(win, st) {
 }
 
 const getComputedValue = (win, node, property) => {
-  const value = parseFloat(win.getComputedStyle(node).getPropertyValue(property));
+  // Sin dibujar todavía (una ventana que se está abriendo o cerrando), getComputedStyle da null.
+  const value = parseFloat(win.getComputedStyle(node)?.getPropertyValue(property));
   return Number.isFinite(value) ? value : 0;
 };
 
