@@ -8,9 +8,13 @@
  *   el elegido se guarda (kitsune.zero.music.service: su nombre, o una dirección para otro cualquiera).
  * - El reproductor es la web del servicio, con tu cuenta, en un navegador propio dentro de un panel de cristal
  *   junto a la columna: la música sigue aunque se cambie de pestaña o se cierre el panel.
- * - Minimizado, un minipanel flotante (portada, título, anterior, pausa y siguiente) que se arrastra a donde
- *   se quiera (kitsune.zero.music.mini, en px desde arriba a la izquierda) y queda encima de todo; cerrarlo
- *   no corta la música, y el botón vuelve a abrir el panel con la misma.
+ * - Minimizado, un minirreproductor flotante que se arrastra a donde se quiera (kitsune.zero.music.mini: la esquina de
+ *   arriba a la izquierda de la bola, en px) y queda encima de todo; cerrarlo no corta la música, y el botón vuelve a
+ *   abrir el panel con la misma. Risco (08-12): «molaría que quedara como una bola, con la imagen de la canción que
+ *   está sonando por encima, y que cuando pusieras el ratón por encima recuperase como la opacidad, y que saliera la
+ *   cápsula». En reposo, una bola con la portada, algo transparente, y un aro fino con lo que lleva la canción; al
+ *   pasar el ratón, opaca y crecida en cápsula (portada, título, artista, anterior, pausa, siguiente, abrir y cerrar)
+ *   hacia el lado con sitio. La geometría y el aro, puros, en zero-music-mini.mjs.
  * - Lo que suena lo dice la propia web (MediaSession) al controlador de medios de Gecko.
  * - El panel tiene el ancho que pide la web del servicio (Spotify no baja de 800 px: con 380 se cortaba, Risco
  *   19-10); se estrecha o ensancha desde su borde derecho (kitsune.zero.music.width; doble clic, el de serie),
@@ -23,11 +27,18 @@
  */
 import { prefName } from './zero-config.sys.mjs';
 import { fitMusic, MUSIC_MIN_WIDTH } from './zero-music-fit.mjs';
+import { MINI_BALL, parseMiniAt, clampBall, growSide, positionAt, progressAt } from './zero-music-mini.mjs';
+import { animates } from './zero-motion.sys.mjs';
 import { esSpotify } from './zero-spotify.mjs';
 import { porLaApp, conectar, alEstado, tocar } from './zero-spotify.sys.mjs';
 import { app as appSpotify } from './zero-spotify-app.sys.mjs';
 
 const HTML = 'http://www.w3.org/1999/xhtml';
+const SVG = 'http://www.w3.org/2000/svg';
+// La bola espera un poco antes de crecer (pasar rozándola no la abre) y la cápsula, algo más antes de recogerse (si el
+// ratón sale y vuelve enseguida, no parpadea).
+const MINI_OPEN_DELAY = 70;
+const MINI_CLOSE_DELAY = 450;
 const SERVICE_PREF = 'music.service';
 const MINI_PREF = 'music.mini';
 const WIDTH_PREF = 'music.width';
@@ -293,7 +304,7 @@ function stopDrmWait(st) {
 /** Lo que dice el controlador de medios de Gecko (lo que suena), en el minipanel. */
 function watchController(win, st) {
   // El mismo siempre: la app de Spotify es una para todas las ventanas, y lo que no se quite se queda hasta cerrar Kitsune.
-  const update = st.pintar ??= () => paintMini(win, st);
+  const update = st.pintar ??= event => { if (event?.type) heard(win, st, event); paintMini(win, st); };
   const hook = () => {
     // El zoom va con la web: si cambia de proceso al cargar, se vuelve a poner.
     applyZoom(st);
@@ -301,6 +312,7 @@ function watchController(win, st) {
     if (controller === st.controller) return;
     if (st.controller) for (const name of EVENTS) st.controller.removeEventListener(name, update);
     st.controller = controller;
+    st.position = null; // por dónde va lo dice el controlador nuevo
     if (controller) for (const name of EVENTS) controller.addEventListener(name, update);
     update();
   };
@@ -310,40 +322,183 @@ function watchController(win, st) {
   hook();
 }
 
+/** Por dónde va la canción, si la web lo dice (positionstatechange): se guarda con la hora para seguir contando. */
+function heard(win, st, event) {
+  const now = win.performance.now();
+  if (event.type === 'positionstatechange') {
+    st.position = { duration: event.duration, position: event.position, rate: event.playbackRate, at: now };
+  } else if (event.type === 'deactivated') {
+    st.position = null;
+  } else if (event.type === 'metadatachange' && st.position && now - st.position.at > 1500) {
+    // Otra canción y la web aún no ha dicho por dónde va: sin aro, mejor que el de la anterior.
+    st.position = null;
+  }
+}
+
+/** Lo que suena, en el minirreproductor: portada, título, artista, pausa o reproducir y el aro. */
 function paintMini(win, st) {
   const controller = st.controller;
   let meta = null;
   try { meta = controller?.getMetadata(); } catch { /* la web no dice nada */ }
   const title = meta?.title || st.browser?.contentTitle || st.title?.textContent || '';
-  st.miniTitle.textContent = title;
-  st.miniArtist.textContent = meta?.artist || '';
+  const artist = meta?.artist || '';
   const art = meta?.artwork?.at(-1)?.src ?? null;
+  // Otra canción con el minirreproductor a la vista: la portada y el texto se funden de la una a la otra, no de golpe.
+  const soft = st.view === 'mini' && animates(win);
+  const oldArt = st.miniArt.hidden ? null : st.miniArt.getAttribute('src');
+  if (soft && oldArt && art !== oldArt) {
+    // La portada de antes, encima, se va fundiendo y deja ver la nueva.
+    const ghost = st.miniArt.cloneNode();
+    ghost.classList.add('zero-mini-ghost');
+    // Quieta en el giro que llevaba (con todo el movimiento, la portada gira como un vinilo).
+    ghost.style.animation = 'none';
+    ghost.style.rotate = win.getComputedStyle(st.miniArt).rotate;
+    st.disc.append(ghost);
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).finished
+      .then(() => ghost.remove(), () => ghost.remove());
+  } else if (soft && art && !oldArt) {
+    st.miniArt.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.4, 0, .2, 1)' });
+  }
   if (art) { if (st.miniArt.getAttribute('src') !== art) st.miniArt.setAttribute('src', art); st.miniArt.hidden = false; }
   else st.miniArt.hidden = true;
+  // Sin portada, una nota en la bola.
+  st.disc.toggleAttribute('bare', !art);
+  setMiniText(win, st, title, artist, soft && !!st.miniTitle.textContent && title !== st.miniTitle.textContent);
+
   const playing = !!controller?.isPlaying;
+  const now = win.performance.now();
+  // Spotify por su app: cuánto dura y por dónde va lo dice su ayudante cada vez que pregunta (solo lo nuevo).
+  if (controller === appSpotify && appSpotify.ahora !== st.appSeen) {
+    st.appSeen = appSpotify.ahora;
+    st.position = appSpotify.ahora.dura > 0 ? { duration: appSpotify.ahora.dura, position: appSpotify.ahora.va, rate: 1, at: now } : null;
+  } else if (st.position && playing !== st.wasPlaying) {
+    // Al pausar o seguir sin que la web lo diga, se cuenta desde aquí (pausada, la canción no avanza).
+    st.position = { ...st.position, position: positionAt(st.position, st.wasPlaying, now) ?? st.position.position, at: now };
+  }
+  st.wasPlaying = playing;
   st.mini.toggleAttribute('playing', playing);
-  st.mini.querySelector('.zero-mini-play').setAttribute('aria-label', playing ? st.t('Pausa', 'Pause') : st.t('Reproducir', 'Play'));
+  const label = playing ? st.t('Pausa', 'Pause') : st.t('Reproducir', 'Play');
+  st.miniPlay.setAttribute('aria-label', label);
+  st.miniPlay.title = label;
+  paintRing(win, st, playing);
 }
 
-/** Dónde va el minipanel: donde se dejó (dentro de la ventana) o abajo a la derecha. */
+/** El título y el artista; con `fade`, el de antes se va (un momento) y el nuevo entra, subiendo unos píxeles. Si
+ *  cambia otra vez a medias, entra el último. */
+function setMiniText(win, st, title, artist, fade) {
+  st.textWanted = { title, artist };
+  const put = () => {
+    const { title: t, artist: a } = st.textWanted;
+    st.miniTitle.textContent = t;
+    st.miniArtist.textContent = a;
+    st.miniText.title = a ? `${t} · ${a}` : t;
+  };
+  if (st.textSwap) return;
+  if (!fade) { put(); return; }
+  const nodes = [st.miniTitle, st.miniArtist];
+  const ease = 'cubic-bezier(.4, 0, .2, 1)';
+  st.textSwap = Promise.all(nodes.map(node => node.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: ease, fill: 'forwards' }).finished))
+    .catch(() => {})
+    .then(() => {
+      put();
+      for (const node of nodes) {
+        node.getAnimations().forEach(old => old.cancel());
+        node.animate([{ opacity: 0, translate: '0 3px' }, { opacity: 1, translate: '0 0' }], { duration: 320, easing: ease });
+      }
+    })
+    .finally(() => { st.textSwap = null; });
+}
+
+/** El aro de la bola: lo que lleva la canción (si la web o la app lo dicen) y, si no, un aro entero mientras suena.
+ *  Avanza a saltos de medio píxel, con un temporizador y solo a la vista: nada se repinta en cada fotograma. */
+function paintRing(win, st, playing) {
+  win.clearTimeout(st.ringTimer);
+  const p = st.view === 'mini' ? progressAt(st.position, playing, win.performance.now()) : null;
+  st.mini.toggleAttribute('timed', p !== null);
+  if (p === null) return;
+  const offset = 100 - p * 100;
+  // Un salto (otra canción, adelantar) se anima; lo que avanza solo, no.
+  st.arc.style.transition = Math.abs(offset - (st.arcAt ?? offset)) > 1.5 ? '' : 'none';
+  st.arc.style.strokeDashoffset = offset.toFixed(2);
+  st.arcAt = offset;
+  if (!playing) return;
+  const step = st.position.duration * 1000 / 270 / (st.position.rate > 0 ? st.position.rate : 1);
+  st.ringTimer = win.setTimeout(() => paintRing(win, st, true), Math.min(5000, Math.max(250, step)));
+}
+
+const cssMs = (win, name) => parseFloat(win.getComputedStyle(win.document.documentElement).getPropertyValue(name)) || 0;
+
+/** La bola, en su sitio: pegada por la izquierda si la cápsula crece a la derecha, y por la derecha si crece a la
+ *  izquierda (así crece desde la bola, que no se mueve). */
+function anchorMini(win, st) {
+  const { x, y } = st.at;
+  st.mini.style.top = `${y}px`;
+  if (st.side === 'left') { st.mini.style.left = 'auto'; st.mini.style.right = `${win.innerWidth - x - MINI_BALL}px`; }
+  else { st.mini.style.right = 'auto'; st.mini.style.left = `${x}px`; }
+}
+
+function setSide(st, side) {
+  st.side = side;
+  st.mini.setAttribute('side', side);
+}
+
+/** Dónde va la bola: donde se dejó (dentro de la ventana) o abajo a la derecha. */
 function placeMini(win, st) {
-  let at = null;
-  try { at = JSON.parse(st.host.prefs.getStringPref(prefName(st.host.prefix, MINI_PREF), 'null')); } catch { /* de serie */ }
-  const w = st.mini.offsetWidth || 300, h = st.mini.offsetHeight || 64;
-  const x = at ? at.x : win.innerWidth - w - 40, y = at ? at.y : win.innerHeight - h - 40;
-  st.mini.style.left = `${Math.round(Math.min(Math.max(4, x), win.innerWidth - w - 4))}px`;
-  st.mini.style.top = `${Math.round(Math.min(Math.max(4, y), win.innerHeight - h - 4))}px`;
+  let saved = null;
+  try { saved = parseMiniAt(st.host.prefs.getStringPref(prefName(st.host.prefix, MINI_PREF), '')); } catch { /* de serie */ }
+  const room = { width: win.innerWidth, height: win.innerHeight };
+  st.at = clampBall(saved ?? { x: room.width - MINI_BALL - 40, y: room.height - MINI_BALL - 40 }, room);
+  if (!st.mini.hasAttribute('wide')) setSide(st, growSide({ x: st.at.x, width: room.width }));
+  anchorMini(win, st);
 }
 
-/** 'open' (el panel), 'mini' (el minipanel) o 'closed' (nada a la vista; la música sigue). */
+/** La bola crece en cápsula hacia el lado donde hay sitio. */
+function widen(win, st) {
+  win.clearTimeout(st.widenTimer);
+  if (st.view !== 'mini' || st.dragging || st.mini.hasAttribute('wide')) return;
+  const side = growSide({ x: st.at.x, width: win.innerWidth });
+  if (side !== st.side) {
+    // Aún recogiéndose hacia el otro lado: espera a ser bola para cambiar de lado (si no, daría un salto).
+    const wait = (st.settleAt ?? 0) - win.performance.now();
+    if (wait > 0) { st.widenTimer = win.setTimeout(() => widen(win, st), wait); return; }
+    setSide(st, side);
+    anchorMini(win, st);
+  }
+  st.mini.setAttribute('wide', '');
+}
+
+/** La cápsula vuelve a ser bola. */
+function narrow(win, st) {
+  win.clearTimeout(st.narrowTimer);
+  if (!st.mini.hasAttribute('wide')) return;
+  st.mini.removeAttribute('wide');
+  st.settleAt = win.performance.now() + cssMs(win, '--zero-t-morph') + cssMs(win, '--zero-wait') + 40;
+}
+
+/** Al irse el ratón (o el foco del teclado), la cápsula espera un poco y vuelve a ser bola. */
+function narrowLater(win, st) {
+  win.clearTimeout(st.narrowTimer);
+  st.narrowTimer = win.setTimeout(() => {
+    if (!st.hover && !st.dragging && !st.mini.querySelector(':focus-visible')) narrow(win, st);
+  }, MINI_CLOSE_DELAY);
+}
+
+/** 'open' (el panel), 'mini' (el minirreproductor) o 'closed' (nada a la vista; la música sigue). */
 function show(win, st, view) {
   st.view = view;
   st.panel?.toggleAttribute('open', view === 'open');
+  if (view !== 'mini') {
+    // Se va recogiéndose y fundiéndose a la vez (zero.css), no de golpe.
+    win.clearTimeout(st.widenTimer);
+    st.hover = false;
+    narrow(win, st);
+  }
   st.mini.toggleAttribute('open', view === 'mini');
   st.anchor?.toggleAttribute('on', view !== 'closed');
   // Con el panel a la vista se pinta; si no, como una pestaña de fondo: no se pinta, pero sigue sonando.
   try { if (st.browser) st.browser.docShellIsActive = view === 'open'; } catch { /* sin esa propiedad */ }
   if (view === 'mini') { placeMini(win, st); paintMini(win, st); }
+  else paintRing(win, st, false);
   if (view === 'open') layoutPanel(win, st);
   useApp(st);
 }
@@ -429,20 +584,39 @@ export function attach(win, ctx) {
   st.anchor = st.button;
   st.services = el(doc, 'div', { id: 'zero-music-services', role: 'menu', 'aria-label': t('Servicio de música', 'Music service') },
     SERVICES.map(service => el(doc, 'button', { type: 'button', role: 'menuitem', 'data-service': service.id }, [service.name])));
-  st.miniArt = el(doc, 'img', { class: 'zero-mini-art', alt: '', hidden: 'true' });
+  // El minirreproductor: la bola (la portada con su aro) y, dentro de la misma fila, lo que destapa la cápsula.
+  st.miniArt = el(doc, 'img', { class: 'zero-mini-art', alt: '', hidden: 'true', draggable: 'false' });
   st.miniTitle = el(doc, 'span', { class: 'zero-mini-title' });
   st.miniArtist = el(doc, 'span', { class: 'zero-mini-artist' });
+  st.miniText = el(doc, 'span', { class: 'zero-mini-text' }, [st.miniTitle, st.miniArtist]);
+  const ring = doc.createElementNS(SVG, 'svg');
+  for (const [k, v] of Object.entries({ class: 'zero-mini-ring', viewBox: '0 0 48 48', 'aria-hidden': 'true' })) ring.setAttribute(k, v);
+  const circle = cls => {
+    const node = doc.createElementNS(SVG, 'circle');
+    for (const [k, v] of Object.entries({ class: cls, cx: '24', cy: '24', r: '21.5', pathLength: '100' })) node.setAttribute(k, v);
+    return node;
+  };
+  st.arc = circle('zero-mini-arc');
+  ring.append(circle('zero-mini-track'), st.arc);
+  st.disc = el(doc, 'span', { class: 'zero-mini-disc' }, [st.miniArt, ring]);
   const control = (cls, label) => el(doc, 'button', { type: 'button', class: cls, 'aria-label': label, title: label });
-  st.mini = el(doc, 'div', { id: 'zero-mini', role: 'group', 'aria-label': t('Lo que suena', 'Now playing') }, [
-    el(doc, 'div', { class: 'zero-mini-grip', title: t('Arrastrar', 'Drag') }, [st.miniArt, el(doc, 'span', { class: 'zero-mini-text' }, [st.miniTitle, st.miniArtist])]),
-    control('zero-mini-prev', t('Anterior', 'Previous')), control('zero-mini-play', t('Reproducir', 'Play')), control('zero-mini-next', t('Siguiente', 'Next')),
-    control('zero-mini-open', t('Abrir el reproductor', 'Open the player')), control('zero-mini-close', t('Cerrar', 'Close')),
+  st.miniPlay = control('zero-mini-play', t('Reproducir', 'Play'));
+  st.mini = el(doc, 'div', { id: 'zero-mini', role: 'group', 'aria-label': t('Lo que suena', 'Now playing'), side: 'right' }, [
+    el(doc, 'div', { class: 'zero-mini-row' }, [
+      el(doc, 'div', { class: 'zero-mini-grip' }, [st.disc, st.miniText]),
+      control('zero-mini-prev', t('Anterior', 'Previous')), st.miniPlay, control('zero-mini-next', t('Siguiente', 'Next')),
+      el(doc, 'span', { class: 'zero-mini-sep', 'aria-hidden': 'true' }),
+      control('zero-mini-open', t('Abrir el reproductor', 'Open the player')), control('zero-mini-close', t('Cerrar', 'Close')),
+    ]),
   ]);
+  st.side = 'right';
+  st.at = { x: 0, y: 0 };
   doc.body.append(st.services, st.mini);
   st.cleanups.push(() => {
     st.stopApp?.();
     st.stopApp = null;
     win.clearInterval(st.hooking);
+    for (const timer of [st.ringTimer, st.widenTimer, st.narrowTimer]) win.clearTimeout(timer);
     if (st.controller && st.pintar) for (const name of EVENTS) { try { st.controller.removeEventListener(name, st.pintar); } catch { /* ya no está */ } }
     st.controller = null;
     st.anchor?.removeAttribute('on'); st.pill.remove(); st.services.remove(); st.mini.remove(); st.panel?.remove();
@@ -466,35 +640,89 @@ export function attach(win, ctx) {
   listen(win, 'keydown', event => { if (event.key === 'Escape') closeServices(st); }, true);
 
   const act = name => () => drive(st, name);
-  st.mini.querySelector('.zero-mini-play').addEventListener('click', act('play'));
+  st.miniPlay.addEventListener('click', act('play'));
   st.mini.querySelector('.zero-mini-next').addEventListener('click', act('next'));
   st.mini.querySelector('.zero-mini-prev').addEventListener('click', act('prev'));
   st.mini.querySelector('.zero-mini-open').addEventListener('click', () => show(win, st, 'open'));
   st.mini.querySelector('.zero-mini-close').addEventListener('click', () => show(win, st, 'closed'));
 
-  // Se arrastra desde su portada y su título, y se queda donde se suelta.
-  const grip = st.mini.querySelector('.zero-mini-grip');
+  // Con el ratón encima (o el teclado dentro), la cápsula; al irse, con un respiro, la bola.
+  st.mini.addEventListener('mouseenter', () => {
+    st.hover = true;
+    win.clearTimeout(st.narrowTimer);
+    win.clearTimeout(st.widenTimer);
+    st.widenTimer = win.setTimeout(() => widen(win, st), MINI_OPEN_DELAY);
+  });
+  st.mini.addEventListener('mouseleave', () => {
+    st.hover = false;
+    win.clearTimeout(st.widenTimer);
+    if (!st.dragging) narrowLater(win, st);
+  });
+  st.mini.addEventListener('focusin', event => { if (event.target.matches(':focus-visible')) { win.clearTimeout(st.narrowTimer); widen(win, st); } });
+  st.mini.addEventListener('focusout', event => { if (!st.mini.contains(event.relatedTarget) && !st.hover) narrowLater(win, st); });
+
+  // Se arrastra desde la bola, o desde la portada y el título de la cápsula, y se queda donde se suelta. Mientras se
+  // lleva es una bola (la cápsula se recoge: así llega a cualquier borde); al soltarla, si el ratón sigue encima, vuelve
+  // a crecer hacia el lado donde ahora hay sitio.
   let drag = null;
+  const follow = () => {
+    if (!drag?.moved) return;
+    // Agarrada por el título: la bola llega con calma debajo del puntero mientras la cápsula se recoge.
+    const k = drag.glide ? Math.min(1, (win.performance.now() - drag.t0) / drag.glideMs) : 1;
+    const ease = drag.glide ? 1 - (1 - k) ** 3 : 0;
+    const dx = drag.dx + (MINI_BALL / 2 - drag.dx) * ease, dy = drag.dy + (MINI_BALL / 2 - drag.dy) * ease;
+    st.at = clampBall({ x: drag.px - dx, y: drag.py - dy }, { width: win.innerWidth, height: win.innerHeight });
+    anchorMini(win, st);
+    if (drag.glide && k < 1) drag.frame = win.requestAnimationFrame(follow);
+  };
   const move = event => {
     if (!drag) return;
-    st.mini.style.left = `${Math.round(Math.min(Math.max(4, event.clientX - drag.dx), win.innerWidth - st.mini.offsetWidth - 4))}px`;
-    st.mini.style.top = `${Math.round(Math.min(Math.max(4, event.clientY - drag.dy), win.innerHeight - st.mini.offsetHeight - 4))}px`;
+    drag.px = event.clientX; drag.py = event.clientY;
+    if (!drag.moved) {
+      // Un clic no es arrastrar: hacen falta unos píxeles.
+      if (Math.hypot(drag.px - drag.x0, drag.py - drag.y0) < 4) return;
+      drag.moved = true;
+      drag.t0 = win.performance.now();
+      st.dragging = true;
+      st.mini.setAttribute('dragging', '');
+      win.clearTimeout(st.widenTimer);
+      narrow(win, st);
+    }
+    win.cancelAnimationFrame(drag.frame);
+    follow();
   };
   const drop = () => {
     if (!drag) return;
+    const done = drag;
     drag = null;
-    win.removeEventListener('pointermove', move, true); win.removeEventListener('pointerup', drop, true);
+    win.cancelAnimationFrame(done.frame);
+    win.removeEventListener('pointermove', move, true); win.removeEventListener('pointerup', drop, true); win.removeEventListener('pointercancel', drop, true);
+    if (!done.moved) {
+      // Un clic en la bola (con el dedo o el lápiz no hay «pasar por encima»): la cápsula.
+      widen(win, st);
+      return;
+    }
+    st.dragging = false;
     st.mini.removeAttribute('dragging');
-    try { host.prefs.setStringPref(prefName(host.prefix, MINI_PREF), JSON.stringify({ x: parseFloat(st.mini.style.left), y: parseFloat(st.mini.style.top) })); } catch { /* sin ajustes */ }
+    try { host.prefs.setStringPref(prefName(host.prefix, MINI_PREF), JSON.stringify(st.at)); } catch { /* sin ajustes */ }
+    if (st.hover) st.widenTimer = win.setTimeout(() => widen(win, st), MINI_OPEN_DELAY);
+    else narrowLater(win, st);
   };
-  grip.addEventListener('pointerdown', event => {
-    if (event.button !== 0) return;
-    const r = st.mini.getBoundingClientRect();
-    drag = { dx: event.clientX - r.left, dy: event.clientY - r.top };
-    st.mini.setAttribute('dragging', '');
-    win.addEventListener('pointermove', move, true); win.addEventListener('pointerup', drop, true);
+  st.mini.querySelector('.zero-mini-grip').addEventListener('pointerdown', event => {
+    if (event.button !== 0 || st.view !== 'mini') return;
+    // Sin que la portada se arrastre como imagen ni se seleccione el título.
+    event.preventDefault();
+    const disc = st.disc.getBoundingClientRect();
+    const dx = event.clientX - disc.left, dy = event.clientY - disc.top;
+    const onBall = dx >= 0 && dx <= MINI_BALL && dy >= 0 && dy <= MINI_BALL;
+    drag = { x0: event.clientX, y0: event.clientY, px: event.clientX, py: event.clientY, dx, dy, moved: false,
+             glide: !onBall, glideMs: animates(win) ? Math.max(1, cssMs(win, '--zero-t-morph') * .6) : 1, frame: 0 };
+    win.addEventListener('pointermove', move, true); win.addEventListener('pointerup', drop, true); win.addEventListener('pointercancel', drop, true);
   });
-  st.cleanups.push(() => { win.removeEventListener('pointermove', move, true); win.removeEventListener('pointerup', drop, true); });
+  st.cleanups.push(() => {
+    if (drag) win.cancelAnimationFrame(drag.frame);
+    win.removeEventListener('pointermove', move, true); win.removeEventListener('pointerup', drop, true); win.removeEventListener('pointercancel', drop, true);
+  });
   listen(win, 'resize', () => { if (st.view === 'mini') placeMini(win, st); if (st.view === 'open') layoutPanel(win, st); });
 }
 

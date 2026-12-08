@@ -9,9 +9,10 @@ el reproductor es la web del servicio (con tu cuenta), en un navegador propio de
    botón de la música del de acceso directo»), justo encima y alineada con ella; la primera vez, al pulsarlo,
    sale la lista de servicios (Spotify, YouTube Music, Apple Music, SoundCloud, Deezer, Tidal).
 2. Con un servicio elegido, el botón abre el panel de la música con su web, y suena.
-3. Al minimizarlo, el panel se va, sale el minipanel flotante (con el título de lo que suena) y la música
-   sigue; pausa y vuelve a sonar desde él.
-4. El minipanel se arrastra a donde se quiera y se queda allí (también al volver a abrirlo).
+3. Al minimizarlo, el panel se va, sale el minirreproductor flotante (con el título de lo que suena) y la música
+   sigue; pausa y vuelve a sonar desde él. En reposo es una bola con la portada; con el ratón encima, la cápsula
+   con los botones (Risco, 08-12).
+4. El minirreproductor se arrastra a donde se quiera y se queda allí (también al volver a abrirlo).
 5. Al cerrarlo se va, y la música sigue; «Abrir» vuelve a abrir el panel, con la misma música.
 6. La web de Spotify no baja de 800 px (Risco, 19-10: con el panel de 380 px se cortaba y «así no se puede
    manejar»): el panel le da ese ancho; si no cabe en la ventana, la web se ve entera pero más pequeña.
@@ -80,7 +81,8 @@ const seen = el => !!el && !el.hidden && getComputedStyle(el).visibility !== 'hi
 const panel = document.getElementById('zero-music'), mini = document.getElementById('zero-mini');
 const player = panel?.querySelector('browser');
 let controller = null; try { controller = player?.browsingContext?.mediaController ?? null; } catch {}
-const r = mini?.getBoundingClientRect();
+// Dónde está: la bola (la cápsula crece desde ella, hacia un lado u otro).
+const r = mini?.querySelector('.zero-mini-disc')?.getBoundingClientRect();
 return {
   button: (() => { const b = document.querySelector('#zero-dock > #zero-music-pill.zero-pill > .zero-music'), s = document.getElementById('zero-shortcuts');
     if (!b || !s || s.contains(b)) return false;
@@ -144,8 +146,19 @@ def main():
 
     def click(selector):
         driver.context('chrome')
+        if selector.startswith('#zero-mini '):
+            hover_mini()
         node = driver.command('POST', '/element', {'using': 'css selector', 'value': selector})
         driver.command('POST', f"/element/{list(node.values())[0]}/click", {})
+
+    def hover_mini():
+        # Los botones del minirreproductor están en su cápsula: sale al pasar el ratón por la bola.
+        driver.context('chrome')
+        disc = driver.command('POST', '/element', {'using': 'css selector', 'value': '#zero-mini .zero-mini-disc'})
+        driver.command('POST', '/actions', {'actions': [{'type': 'pointer', 'id': 'raton', 'parameters': {'pointerType': 'mouse'}, 'actions': [
+            {'type': 'pointerMove', 'origin': disc, 'x': 0, 'y': 0}]}]})
+        eventually(lambda: chrome("""const m = document.getElementById('zero-mini');
+            return m.hasAttribute('wide') && Math.abs(m.getBoundingClientRect().width - parseFloat(getComputedStyle(m).getPropertyValue('--zero-mini-wide'))) < 1;"""), timeout=5)
 
     def music():
         # En la variante «Sobrio» (Dani), la música se abre desde el panel de sonido (el altavoz de la columna):
@@ -179,11 +192,11 @@ def main():
         until(lambda: not state()['playing'])
         click('#zero-mini .zero-mini-play')
         until(lambda: state()['playing'])
-        check('Minimizado: el minipanel flotante con lo que suena, y la música sigue (y se pausa desde él)')
+        check('Minimizado: el minirreproductor flotante con lo que suena, y la música sigue (y se pausa desde él)')
 
         before = state()['at']
         driver.context('chrome')
-        grip = driver.command('POST', '/element', {'using': 'css selector', 'value': '#zero-mini .zero-mini-grip'})
+        grip = driver.command('POST', '/element', {'using': 'css selector', 'value': '#zero-mini .zero-mini-disc'})
         driver.command('POST', '/actions', {'actions': [{'type': 'pointer', 'id': 'raton', 'parameters': {'pointerType': 'mouse'}, 'actions': [
             {'type': 'pointerMove', 'origin': grip, 'x': 0, 'y': 0}, {'type': 'pointerDown', 'button': 0}]
             + [{'type': 'pointerMove', 'origin': 'pointer', 'x': -30, 'y': -20, 'duration': 16} for _ in range(8)]
@@ -191,7 +204,7 @@ def main():
         driver.command('DELETE', '/actions')
         until(lambda: (a := state()['at']) and abs(a[0] - (before[0] - 240)) <= 8 and abs(a[1] - (before[1] - 160)) <= 8)
         moved = state()['at']
-        check('El minipanel se arrastra a donde se quiera')
+        check('El minirreproductor se arrastra a donde se quiera')
 
         click('#zero-mini .zero-mini-close')
         until(lambda: (s := state())['mini'] is False and s['playing'])
@@ -201,7 +214,7 @@ def main():
         until(lambda: (s := state())['panel'] and s['playing'] and s['url'] == origin + '/radio')
         click('#zero-music .zero-music-minimize')
         until(lambda: (s := state())['mini'] and s['at'] and abs(s['at'][0] - moved[0]) <= 2 and abs(s['at'][1] - moved[1]) <= 2)
-        check('Al cerrarlo la música sigue, y el panel vuelve con la misma (y el minipanel, donde se dejó)')
+        check('Al cerrarlo la música sigue, y el panel vuelve con la misma (y el minirreproductor, donde se dejó)')
 
         # También desde el panel de sonido (el altavoz, debajo de la nota): «Música», con lo que suena, y «Abrir»
         # (Risco, 15-10: «rediseñar lo de la música»). En las dos variantes, con la nota y los accesos a la vista.
