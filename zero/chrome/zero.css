@@ -3553,6 +3553,15 @@
 :root[zero] #zero-dock .zero-stats-button .zero-fav { background-color: transparent !important; box-shadow: none !important; }
 :root[zero] #zero-dock .zero-stats-button .zero-fav::before { width: 15px; height: 15px; }
 
+/* Con la luz, las pastillas son de cristal claro de día: los botones del modo (sin elegir) y los «+» del perfil y de
+   los accesos eran blancos y casi no se veían. Con la tinta de la luz (oscura de día, clara de noche). */
+:root[zero][zero-sol][zero-os] :is(#zero-mode > button:not([aria-pressed="true"]), #zero-profile > .zero-profile-add, #zero-shortcuts .zero-shortcut-add .zero-fav) {
+  color: var(--zero-piece-text) !important; background-color: rgb(from var(--zero-piece-text) r g b / .07) !important;
+}
+:root[zero][zero-sol][zero-os] :is(#zero-mode > button:not([aria-pressed="true"]):hover, #zero-profile > .zero-profile-add:hover, #zero-shortcuts .zero-shortcut-add:hover .zero-fav) {
+  background-color: rgb(from var(--zero-piece-text) r g b / .13) !important;
+}
+
 /* En Estudio, los iconos de las webs (el rojo de YouTube, el verde de WhatsApp) eran lo que más llamaba de toda la
    pantalla: en gris y algo velados; recuperan el color la pestaña que tienes delante y la que señalas. */
 :root[zero][zero-estudio] :is(#zero-rail .zero-tab:not([selected]), #zero-shortcuts .zero-shortcut) .zero-fav {
