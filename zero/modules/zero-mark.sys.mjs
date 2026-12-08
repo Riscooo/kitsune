@@ -153,6 +153,24 @@ function zeroSection(win, host) {
         watch: watchPref(PREFS.backgroundOpacity),
       },
       {
+        // Cuánto se mueve Zero (Risco, 08-12: «hay muchas cosas que salen de manera abrupta»). Con las animaciones de
+        // Windows apagadas, Zero ya no se queda quieto: va en Suave (fundidos y formas, sin viajes largos). Completo, como
+        // si estuvieran encendidas; Mínimo, casi nada (el «reducir movimiento» de antes).
+        kind: 'segment', id: PREFS.motion,
+        label: host.t('Movimiento', 'Motion'),
+        detail: host.t('Completo: todo viaja y cambia de forma. Suave: fundidos y formas, sin viajes largos; es el de serie si el sistema reduce las animaciones. Mínimo: casi nada se mueve.',
+                       'Full: everything travels and morphs. Soft: fades and shapes, no long trips; the default when the system reduces animations. Minimal: almost nothing moves.'),
+        options: [{ value: 'full', label: host.t('Completo', 'Full') }, { value: 'soft', label: host.t('Suave', 'Soft') }, { value: 'off', label: host.t('Mínimo', 'Minimal') }],
+        // Con «auto» se marca el que se está usando.
+        get: () => win.document.documentElement.getAttribute('zero-motion') ?? 'full',
+        set: value => prefs.setStringPref(prefName(prefix, PREFS.motion), value),
+        watch: fn => {
+          const observer = new win.MutationObserver(() => fn());
+          observer.observe(win.document.documentElement, { attributes: true, attributeFilter: ['zero-motion'] });
+          return () => observer.disconnect();
+        },
+      },
+      {
         kind: 'switch', id: PREFS.focus,
         label: host.t('Modo concentración', 'Focus mode'),
         detail: host.t('Activa Currar/Chill y recuerda sus ajustes por perfil.', 'Enables Work/Chill and remembers its settings per profile.'),

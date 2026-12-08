@@ -691,6 +691,8 @@
    entra fundida. */
 #main-window[zero][zero-empty] #tabbrowser-tabpanels { opacity: 0 !important; scale: .985; pointer-events: none !important; transition-duration: 0s !important; }
 #main-window[zero][zero-empty] #zero-grow { opacity: 0 !important; pointer-events: none !important; }
+/* Recién buscado desde la tarjeta: la web espera escondida a que se pinte su página (sin destello de la de inicio). */
+#main-window[zero][zero-arriving] #tabbrowser-tabpanels { opacity: 0 !important; }
 /* Al dejar de estar vacía (se ha buscado), mientras sube: lo escrito se va al momento y el dominio
    entra al final, sin cruzarse. */
 #main-window[zero][zero-leaving-empty] #navigator-toolbox:not([zero-island="typing"]) #urlbar > .urlbar-input-container { opacity: 0 !important; transition: none !important; }
@@ -731,7 +733,14 @@
   --urlbarview-text-color-secondary: rgba(255, 255, 255, .7) !important;
   --urlbarview-separator-color: rgba(255, 255, 255, .12) !important;
   --urlbarview-border-radius: 12px !important;
-  transition: width var(--zero-t-morph) var(--zero-calm) !important;
+  transition: width var(--zero-t-morph) var(--zero-calm), opacity var(--zero-t-fade) var(--zero-soft), translate var(--zero-t-morph) var(--zero-calm),
+              clip-path var(--zero-t-morph) var(--zero-calm) !important;
+  clip-path: inset(0 0 0 0 round 18px);
+}
+/* Las sugerencias no salen de golpe (Risco, 08-12: «hay muchas cosas que salen de manera abrupta»): se destapan desde la
+   isla hacia abajo mientras se funden, como una hoja que se despliega de ella. */
+@starting-style {
+  #main-window[zero] #urlbar .urlbarView:popover-open { opacity: 0; translate: 0 calc(-1 * var(--zero-rise)); clip-path: inset(0 0 calc(100% - 40px) 0 round 18px); }
 }
 #main-window[zero] #urlbar .urlbarView-background { display: none !important; }
 
@@ -1366,6 +1375,27 @@
 /* Abierta, el icono va en el hueco entre ↻ y los de la derecha (3 + 3 × 30 px a la izquierda; 3 + 2 × 30, las
    extensiones y ≡, a la derecha). */
 #main-window[zero] #navigator-toolbox[zero-icons][zero-island="open"] #zero-host { padding-inline: 93px 63px !important; }
+
+/* ---------------------------------------------------------------- los paneles de Gecko se funden */
+
+/* Los paneles de Gecko (el menú ≡, la información de la web, los permisos, los marcadores…): en Windows, con los
+   «Efectos de animación» apagados, Gecko les quita la animación entera, también el fundido (popup.css), y salían de
+   golpe (Risco, 08-12). En Zero hacen lo de Gecko sin reducir, pero sin viajar casi nada: se funden mientras bajan unos
+   píxeles hacia su sitio, y al cerrarse se funden. Las mismas piezas que anima Gecko (los que llevan «animate»). */
+:root[zero]:not([zero-motion="off"]) :is(.animatable-menupopup, panel[type="arrow"]) {
+  transition-property: transform, opacity;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(.32, .72, 0, 1), ease-out;
+  will-change: transform, opacity;
+  opacity: 0;
+  transform: translateY(calc(-1 * var(--zero-rise)));
+}
+:root[zero]:not([zero-motion="off"]) :is(.animatable-menupopup, panel[type="arrow"])[side="bottom"] { transform: translateY(var(--zero-rise)); }
+:root[zero]:not([zero-motion="off"]) :is(.animatable-menupopup, panel[type="arrow"])[animate="cancel"] { transform: none; transition-duration: 140ms; }
+:root[zero]:not([zero-motion="off"]) :is(.animatable-menupopup, panel[type="arrow"]):is([animate="false"], [animate="open"]) { opacity: 1; transform: none; }
+@media not (-moz-panel-animations) {
+  :root[zero]:not([zero-motion="off"]) :is(.animatable-menupopup, panel[type="arrow"]) { transform: none !important; }
+}
 
 /* ---------------------------------------------------------------- el menú de Kitsune (≡) en Zero */
 
@@ -2703,6 +2733,44 @@
 #zero-bienvenida button:focus-visible { outline: 2px solid #3fa383; outline-offset: 2px; }
 #zero-bienvenida button[hidden] { display: none; }
 :root[zero-motion="off"] :is(#zero-notas, #zero-rotulador, #zero-estudio, #zero-bienvenida), :root[zero-motion="off"] :is(#zero-notas, #zero-rotulador, #zero-estudio, #zero-bienvenida) * { transition-duration: 1ms !important; animation: none !important; }
+
+/* ---------------------------------------------------------------- la columna, ordenada (Risco, 08-12) */
+
+/* Diez cápsulas iguales, una encima de otra, se leían como una pila de botones. Ahora, en tres tramos: arriba, quién
+   eres y cómo trabajas (perfil y modo); en medio, adónde vas (las pestañas y los accesos directos, juntos); abajo, las
+   herramientas (la música en su cápsula, y las estadísticas, los ajustes, el bloc y el lobo solo con su icono, más
+   juntos, con un velo que solo sale al pasar por encima). El orden es visual (order): en el DOM siguen igual. */
+#zero-dock > :is(#zero-music-pill, #zero-sound-pill, #zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf) { order: 1; }
+:root[zero] #zero-dock > :is(#zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf) {
+  background-image: none !important; background-color: transparent !important;
+  box-shadow: none !important; backdrop-filter: none !important;
+  /* Sin cápsula, el icono se lee sobre cualquier foto con un halo oscuro muy suave. */
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .4)) drop-shadow(0 0 6px rgba(0, 0, 0, .22)) !important;
+  transition: background-color 220ms var(--zero-soft), opacity 700ms var(--zero-soft), transform 700ms var(--zero-calm), color 600ms var(--zero-soft) !important;
+}
+:root[zero] #zero-dock > :is(#zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf)::after { display: none !important; }
+:root[zero] #zero-dock > :is(#zero-mark, #zero-notas-boton, #zero-wolf) { margin-top: -4px; }
+:root[zero] #zero-dock > :is(#zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf):is(:hover, [open], :has([aria-expanded="true"])) {
+  background-color: rgba(255, 255, 255, .14) !important;
+}
+:root[zero]:is([zero-frame-ink], [zero-sol-scheme="light"]) #zero-dock > :is(#zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf) {
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .65)) !important;
+}
+:root[zero]:is([zero-frame-ink], [zero-sol-scheme="light"]) #zero-dock > :is(#zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf):is(:hover, [open], :has([aria-expanded="true"])) {
+  background-color: rgba(29, 35, 33, .08) !important;
+}
+/* Las estadísticas, como las demás: sin su burbuja (el velo es el de la pastilla) y con el icono del mismo tamaño. */
+:root[zero] #zero-dock .zero-stats-button .zero-fav { background-color: transparent !important; box-shadow: none !important; }
+:root[zero] #zero-dock .zero-stats-button .zero-fav::before { width: 15px; height: 15px; }
+
+/* En Estudio, los iconos de las webs (el rojo de YouTube, el verde de WhatsApp) eran lo que más llamaba de toda la
+   pantalla: en gris y algo velados; recuperan el color la pestaña que tienes delante y la que señalas. */
+:root[zero][zero-estudio] :is(#zero-rail .zero-tab:not([selected]), #zero-shortcuts .zero-shortcut) .zero-fav {
+  filter: grayscale(1) contrast(.9); opacity: .72;
+  transition: filter 420ms var(--zero-soft), opacity 420ms var(--zero-soft), transform 200ms var(--zero-calm);
+}
+:root[zero][zero-estudio] :is(#zero-rail .zero-tab:not([selected]), #zero-shortcuts .zero-shortcut):is(:hover, :focus-visible) .zero-fav { filter: none; opacity: 1; }
+
 
 /* ---------------------------------------------------------------- la luz y el material (zero-luz) */
 

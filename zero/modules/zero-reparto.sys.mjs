@@ -6,6 +6,37 @@
  */
 import { prefName } from './zero-config.sys.mjs';
 import { repartir, parteEn } from './zero-reparto.mjs';
+import { animates, travels } from './zero-motion.sys.mjs';
+
+const CALMA = 'cubic-bezier(.32, .72, 0, 1)';
+
+/** La web cambia de sitio (se abre o se cierra un panel a su lado, o cambia de lado): no salta (Risco, 08-12, en su vídeo
+ *  la web «salía de manera abrupta» al abrir el bloc o el asistente). Ya tiene su tamaño nuevo; se funde desde un poco
+ *  más allá, del lado por el que se ha movido. Sin escalarla: los textos no se deforman. */
+function moverWeb(win, antes) {
+  const panels = win.document.getElementById('tabbrowser-tabpanels');
+  if (!panels || !antes?.width || win.document.hidden) return;
+  const ahora = panels.getBoundingClientRect();
+  const dx = (antes.left + antes.width / 2) - (ahora.left + ahora.width / 2);
+  if (Math.abs(dx) < 2 && Math.abs(antes.width - ahora.width) < 2) return;
+  const lejos = travels(win) ? Math.max(-28, Math.min(28, dx / 6)) : 0;
+  panels.animate([{ opacity: 0.6, transform: `translateX(${lejos}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, easing: CALMA });
+}
+
+/** Un panel que ya estaba abierto y cambia de sitio (de lado, o de columna a pila): viaja si se puede; si no, se funde. */
+function moverPanel(win, panel, antes) {
+  const ahora = panel.getBoundingClientRect();
+  if (!antes?.width || !ahora.width || panel.hasAttribute('oculto')) return;
+  const dx = antes.left - ahora.left, dy = antes.top - ahora.top;
+  if (Math.abs(dx) < 2 && Math.abs(dy) < 2 && Math.abs(antes.width - ahora.width) < 2 && Math.abs(antes.height - ahora.height) < 2) return;
+  if (travels(win)) {
+    // Desde donde estaba, con su tamaño de antes recortado al nuevo (clip), sin deformar lo de dentro.
+    panel.animate([{ transform: `translate(${dx}px, ${dy}px)`, opacity: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 560, easing: CALMA });
+  } else {
+    const lado = Math.sign(-dx) * 10;
+    panel.animate([{ opacity: 0, translate: `${lado}px 0` }, { opacity: 1, translate: '0 0' }], { duration: 360, easing: CALMA });
+  }
+}
 
 const HTML = 'http://www.w3.org/1999/xhtml';
 const PARTE = 'reparto.parte';
@@ -38,8 +69,9 @@ function ponerPanel(panel, r) {
   panel.toggleAttribute('oculto', !!r.oculto);
 }
 
-/** Lo coloca todo. Con `vivo` (mientras se estira algo), solo los paneles: la web espera a que se suelte. */
-export function colocar(win, { vivo = false } = {}) {
+/** Lo coloca todo. Con `vivo` (mientras se estira algo), solo los paneles: la web espera a que se suelte. Con `animar`
+ *  (abrir, cerrar o cambiar de lado; no al cambiar el tamaño de la ventana ni al estirar), lo que se mueve se anima. */
+export function colocar(win, { vivo = false, animar = true } = {}) {
   const st = state.get(win);
   if (!st) return;
   const doc = win.document, root = doc.documentElement;
@@ -48,15 +80,22 @@ export function colocar(win, { vivo = false } = {}) {
   // Estirando la columna que comparten, los dos a la vez.
   if (st.reparto?.forma === 'pila' && st.tirando && datos.ia && datos.notas) datos.ia.ancho = datos.notas.ancho = datos[st.tirando].ancho;
   const r = repartir(datos);
+  const anima = animar && !vivo && !!st.reparto && animates(win);
+  // Dónde estaban los paneles abiertos que siguen abiertos (para que viajen o se fundan al cambiar de sitio).
+  const antes = new Map();
+  if (anima) for (const [nombre, p] of st.paneles) if (r[nombre] && st.reparto[nombre] && !p.panel.hasAttribute('oculto')) antes.set(p.panel, p.panel.getBoundingClientRect());
   st.reparto = r;
   for (const [nombre, p] of st.paneles) if (r[nombre]) ponerPanel(p.panel, r[nombre]); else p.panel.removeAttribute('oculto');
+  for (const [panel, rect] of antes) moverPanel(win, panel, rect);
   st.linea.hidden = !r.linea;
   if (r.linea) ponerPanel(st.linea, { arriba: r.linea.arriba, abajo: null, izq: r.linea.izq, der: r.linea.der, ancho: r.linea.ancho });
   if (vivo) return;
+  const web = anima && !root.hasAttribute('zero-full') && !root.hasAttribute('zero-empty') ? doc.getElementById('tabbrowser-tabpanels')?.getBoundingClientRect() : null;
   root.toggleAttribute('zero-lados', !!(r.web.izq || r.web.der));
   root.setAttribute('zero-reparto', r.forma);
   root.style.setProperty('--zero-lado-izq', `${r.web.izq}px`);
   root.style.setProperty('--zero-lado-der', `${r.web.der}px`);
+  if (web) moverWeb(win, web);
 }
 
 /** Empieza (nombre) o acaba (null, con el ancho final) de estirar el ancho de un panel. */
@@ -113,7 +152,8 @@ export function attach(win, ctx) {
     guardar(Math.min(0.8, Math.max(0.2, leerParte(st) + paso)));
     colocar(win);
   });
-  const alCambiar = () => colocar(win);
+  // Al cambiar el tamaño de la ventana, todo sigue al momento (sin animar en cada fotograma).
+  const alCambiar = () => colocar(win, { animar: false });
   win.addEventListener('resize', alCambiar);
   st.cleanups.push(() => win.removeEventListener('resize', alCambiar), () => st.linea.remove());
 }

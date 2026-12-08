@@ -459,7 +459,7 @@ export function attach(win, ctx) {
   st.barra = el(doc, 'div', { class: 'zn-barra', role: 'toolbar', 'aria-label': t('Formato', 'Format') }, [
     herramienta('rotulador', 'Rotulador (Ctrl+Mayús+H)', 'Highlighter (Ctrl+Shift+H)'), herramienta('bold', 'Negrita (Ctrl+B)', 'Bold (Ctrl+B)'),
     herramienta('h', 'Título', 'Heading'), herramienta('l', 'Lista', 'List'), herramienta('c', 'Casilla', 'Checkbox'),
-    el(doc, 'span', { class: 'zn-local', title: t('Cifrado y solo en este ordenador', 'Encrypted, only on this computer') }, [t('Solo aquí', 'Only here')]),
+    el(doc, 'span', { class: 'zn-local', title: t('Cifrado y solo en este ordenador', 'Encrypted, only on this computer') }, [t('Solo en este PC', 'Only on this PC')]),
   ]);
   st.clave = el(doc, 'input', { type: 'password', class: 'zn-clave', autocomplete: 'off', placeholder: t('Contraseña', 'Password'), 'aria-label': t('Contraseña de la nota', 'Note password') });
   st.claveMal = el(doc, 'p', { class: 'zn-mal', hidden: 'true', role: 'alert' }, [t('No es esa contraseña.', 'Wrong password.')]);
