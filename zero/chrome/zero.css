@@ -49,7 +49,7 @@
                                  --zero-travel: 0; --zero-rise: 0px; --zero-shrink: 1; }
 /* Sin movimiento, lo que lleva tiempos propios (los colores, la marca, los interruptores…), también. */
 :root[zero][zero-motion="off"] :is(#navigator-toolbox, #navigator-toolbox *, #tabbrowser-tabbox, #tabbrowser-tabpanels, #tabbrowser-tabpanels > .browserSidebarContainer,
-                                   #zero-lights, #zero-lights *, #zero-grow, #zero-grow *, #zero-rail, #zero-rail *, #zero-mark, #zero-mark *,
+                                   #zero-lights, #zero-lights *, #zero-grow, #zero-grow *, #zero-rail, #zero-rail *, #zero-mark, #zero-mark *, #zero-dock, #zero-dock *,
                                    #zero-settings, #zero-settings *, #zero-settings *::after, #sidebar-box),
 :root[zero][zero-motion="off"] :is(#navigator-toolbox, #zero-rail, #zero-grow, #zero-settings) *::after,
 :root[zero][zero-motion="off"] #navigator-toolbox #nav-bar::before {
@@ -2594,8 +2594,15 @@
 :root[zero-frame-ink] #zero-notas :is(.zn-cerrada, .zn-pide) p.zn-mal, :root[zero-frame-ink] #zero-notas .zn-menu .zn-mal { color: #b3392c; }
 
 #zero-notas .zn-menu { position: absolute; z-index: 4; top: 42px; right: 12px; min-width: 200px; padding: 5px; border-radius: 14px; display: none; flex-direction: column; background: rgb(from var(--zero-sheet) r g b / 1); box-shadow: 0 0 0 .5px var(--zero-piece-hover), 0 14px 34px rgba(0, 0, 0, .26); }
-#zero-notas .zn-menu[open] { display: flex; animation: zero-notas-menu 180ms var(--zero-calm); }
-@keyframes zero-notas-menu { from { opacity: 0; transform: translateY(-5px); } }
+/* Entra y se va (antes se iba de golpe): se funde bajando desde los «…», y al cerrarse se funde hacia arriba. */
+/* (Siempre en su sitio y escondido con visibility: en este Gecko display no se anima al irse.) */
+#zero-notas .zn-menu {
+  display: flex; visibility: hidden; pointer-events: none;
+  opacity: 0; translate: 0 calc(-1 * var(--zero-rise));
+  transition: opacity 160ms var(--zero-soft), translate 220ms var(--zero-calm), visibility 0s linear 220ms;
+}
+#zero-notas .zn-menu[open] { visibility: visible; pointer-events: auto; opacity: 1; translate: 0 0; transition-delay: 0s; }
+:root[zero-motion="off"] #zero-notas .zn-menu { transition-duration: 1ms; }
 #zero-notas .zn-menu button { padding: 8px 12px; border-radius: 10px; background: transparent; text-align: start; }
 #zero-notas .zn-menu button:is(:hover, :focus-visible) { background: var(--zero-piece-hover); outline: none; }
 #zero-notas .zn-menu .zn-mal { color: #ff8a7a; }
@@ -2746,7 +2753,17 @@
   box-shadow: none !important; backdrop-filter: none !important;
   /* Sin cápsula, el icono se lee sobre cualquier foto con un halo oscuro muy suave. */
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, .4)) drop-shadow(0 0 6px rgba(0, 0, 0, .22)) !important;
-  transition: background-color 220ms var(--zero-soft), opacity 700ms var(--zero-soft), transform 700ms var(--zero-calm), color 600ms var(--zero-soft) !important;
+  transition: background-color 220ms var(--zero-soft), opacity 700ms var(--zero-soft), transform 700ms var(--zero-calm), color 600ms var(--zero-soft),
+              translate var(--zero-t-morph) var(--zero-calm) !important;
+}
+/* Los botones de la columna no aparecen de golpe (Risco, 08-12: «que aparecieran bien los botones»): al abrir la
+   ventana, o cuando sale uno (el lobo, la música, el de los sonidos de Estudio), entran fundiéndose desde un poco más
+   a la izquierda. */
+#zero-dock > .zero-pill:not(#zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf) {
+  transition: opacity var(--zero-t-fade) var(--zero-soft), translate var(--zero-t-morph) var(--zero-calm);
+}
+@starting-style {
+  #zero-dock > * { opacity: 0; translate: calc(-1 * var(--zero-rise)) 0; }
 }
 :root[zero] #zero-dock > :is(#zero-stats-pill, #zero-mark, #zero-notas-boton, #zero-wolf)::after { display: none !important; }
 :root[zero] #zero-dock > :is(#zero-mark, #zero-notas-boton, #zero-wolf) { margin-top: -4px; }
