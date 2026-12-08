@@ -537,7 +537,7 @@ export function attach(win, ctx) {
       el(doc, 'section', { class: 'zero-stats-studybox' }, [el(doc, 'h5', {}, [t('Estudiando', 'Studying')]), st.studyList]),
     ]),
     el(doc, 'section', { class: 'zero-stats-logrosbox' }, [el(doc, 'h5', {}, [t('Logros', 'Achievements'), st.achCount]), st.achievements]),
-    el(doc, 'footer', {}, [st.counts, el(doc, 'small', { class: 'zero-stats-local' }, [t('Solo en este ordenador', 'Only on this computer')]), st.toggle, st.clear]),
+    el(doc, 'footer', {}, [st.counts, el(doc, 'small', { class: 'zero-stats-local' }, [t('Solo en este PC', 'Only on this PC')]), st.toggle, st.clear]),
   ]);
   st.sheet = el(doc, 'div', { class: 'zero-stats-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'zero-stats-title', tabindex: '-1' }, [
     el(doc, 'header', {}, [el(doc, 'h4', { id: 'zero-stats-title' }, [title]), st.spans, st.close]),
