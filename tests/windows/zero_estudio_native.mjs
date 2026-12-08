@@ -314,8 +314,9 @@ try {
     p.addCount(d, hoy, 'pomos', 3); p.addCount(d, hoy, 'subrayados', 4); s.sumar('notas', 1);`)
   await js(`$('.zero-stats-button').click()`)
   await until(() => box('zero-stats').then(b => b.open)); await sleep(1300)
-  const dash = await js(`const p = $('#zero-stats'), r = p.getBoundingClientRect(); return { full: Math.round(r.width) === win.innerWidth && Math.round(r.height) === win.innerHeight, dias: p.querySelectorAll('.zero-stats-day').length, logros: p.querySelectorAll('.zero-logro').length, hechos: p.querySelectorAll('.zero-logro[hecho]').length, semanas: p.querySelectorAll('.zero-heat-week').length, total: p.querySelector('.zero-stats-big b').textContent, delta: p.querySelector('.zero-stats-delta').textContent }`)
-  check('Las estadísticas ocupan toda la ventana, con su gráfica, el calendario y los logros', dash.full && dash.dias === 7 && dash.logros === 20 && dash.hechos >= 3 && dash.semanas === 27 && /h|min/.test(dash.total), dash)
+  // Desde el 08-12, una hoja que flota sobre la ventana (ya no la tapa entera ni lleva el calendario de cuadritos).
+  const dash = await js(`const p = $('#zero-stats'), h = p.querySelector('.zero-stats-sheet').getBoundingClientRect(); return { hoja: h.width < win.innerWidth && h.height <= win.innerHeight && h.x > 0, dias: p.querySelectorAll('.zero-stats-day').length, logros: p.querySelectorAll('.zero-logro').length, hechos: p.querySelectorAll('.zero-logro[hecho]').length, categorias: p.querySelectorAll('.zero-stats-split > i').length, webs: p.querySelectorAll('.zero-stats-sites > li').length, total: p.querySelector('.zero-stats-total').textContent, delta: p.querySelector('.zero-stats-delta').textContent }`)
+  check('Las estadísticas, en una hoja que flota sobre la ventana, con su gráfica, en qué, dónde y los logros', dash.hoja && dash.dias === 7 && dash.logros === 20 && dash.hechos >= 3 && dash.categorias >= 2 && dash.webs >= 3 && /h|min/.test(dash.total), dash)
   await shot('07-estadisticas')
   for (const [span, n] of [[1, 24], [30, 30], [365, 12]]) {
     await js(`$('#zero-stats [data-span="${span}"]').click()`); await sleep(250)
@@ -323,8 +324,9 @@ try {
     check(`La gráfica de ${span} día(s) tiene sus columnas`, got >= Math.min(n, 5) && got <= n, got)
   }
   await js(`$('#zero-stats [data-span="30"]').click()`); await sleep(900); await shot('08-estadisticas-30')
-  await js(`$('#zero-stats .zero-stats-scroll').scrollTop = 99999`); await sleep(300); await shot('09-logros')
-  const over = await js(`const p = $('#zero-stats .zero-stats-page'); const bad = []; for (const e of p.querySelectorAll('*')) { if (e.scrollWidth > e.clientWidth + 2 && !['I'].includes(e.tagName) && win.getComputedStyle(e).overflowX === 'visible' && e.clientWidth) bad.push(e.className + ' ' + e.scrollWidth + '>' + e.clientWidth); } return bad.slice(0, 5)`)
+  await js(`$('#zero-stats .zero-stats-body').scrollTop = 99999`); await sleep(300); await shot('09-logros')
+  // Sobresalen a propósito: las horas de la gráfica (en su margen), la fecha bajo cada columna y el anillo de la medalla siguiente.
+  const over = await js(`const p = $('#zero-stats .zero-stats-sheet'); const bad = []; for (const e of p.querySelectorAll('*')) { if (e.closest('.zero-stats-grid, .zero-stats-day, .zero-logro')) continue; if (e.scrollWidth > e.clientWidth + 2 && !['I'].includes(e.tagName) && win.getComputedStyle(e).overflowX === 'visible' && e.clientWidth) bad.push(e.className + ' ' + e.scrollWidth + '>' + e.clientWidth); } return bad.slice(0, 5)`)
   check('Nada se sale de su sitio', over.length === 0, over)
   await js(`win.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`)
   check('Esc las cierra', await until(() => box('zero-stats').then(b => !b.open)).catch(() => false))
