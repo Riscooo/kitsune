@@ -60,7 +60,7 @@
 /* El anillo de luz del cristal: un filo continuo, más vivo arriba a la izquierda y abajo a la derecha.
    Es un borde de verdad, no un anillo recortado con máscara: a escala 1 aquello se
    veía a píxeles (Risco, 15-10). */
-#main-window[zero] #nav-bar::after, #zero-rail::after, #zero-pomo::after, #zero-grow::after, #zero-settings::after {
+#main-window[zero] #nav-bar::after, #zero-rail::after, #zero-pomo::after, #zero-grow::after, #zero-settings::after, #zero-downloads::after {
   content: ""; position: absolute; inset: 0; box-sizing: border-box; border-radius: inherit; pointer-events: none;
   /* Con los colores de una pompa (Risco, 15-10: el filo de la pompa, de borde de todo), muy suaves: cada
      lado un tono y, en las esquinas, se mezclan. */
@@ -1670,9 +1670,11 @@
 /* En claro, cristal claro bien cubierto, con tinta. */
 :root[zero-backdrop="system"][zero-frame-ink] #zero-settings { background: rgba(246, 245, 241, .74); }
 
-/* ---------------------------------------------------------------- actividades en la isla (descargas) */
+/* ---------------------------------------------------------------- actividades en la isla */
 
-/* Un aviso que se puede pulsar (abrir lo descargado). */
+/* (La API de actividades de zero-island: un aviso que se puede pulsar y una barra de progreso dentro de la isla. Las
+   descargas ya no la usan: tienen su botón, en la sección siguiente.) */
+/* Un aviso que se puede pulsar. */
 #main-window[zero] #zero-island-msg[action] { pointer-events: auto !important; cursor: pointer !important; }
 #main-window[zero] #zero-island-msg[action]:hover b { text-decoration: underline 1px; text-underline-offset: 3px; }
 /* La barra de progreso: una línea fina dentro de la isla, abajo, que se llena despacio. */
@@ -1690,12 +1692,318 @@
 #main-window[zero] #navigator-toolbox:is([zero-island-alert], [zero-island-live]) #zero-island-progress[on] { opacity: .85 !important; }
 #main-window[zero] #nav-bar:is([zero-ink], :where(:root[zero-frame-ink]:not([zero-full])) *) #zero-island-progress { background: rgba(29, 35, 33, .14) !important; }
 
+/* ---------------------------------------------------------------- las descargas (zero-downloads, Risco 08-12) */
+
+/* «Cuando descarguemos algo, va a surgir a la derecha de lo del buscador un icono de descargas y lo que descargues
+   tendrá su propia rueda de descargándose, luego, que sea un desplegable cuando pulses» (Risco, 08-12). La isla ya no
+   se ocupa: un botón redondo de cristal surge de su borde derecho y la sigue (zero-downloads lo coloca en
+   --zero-dl-x/-y, el centro de su borde izquierdo, fotograma a fotograma mientras la isla cambia). */
+:root[zero] {
+  --zero-dl-accent: #3a8f74;  /* terminado */
+  --zero-dl-alert: #e0806b;   /* algo falló */
+}
+#zero-downloads {
+  --zero-dl-size: 32px;
+  --zero-dl-track: color-mix(in srgb, currentColor 20%, transparent);
+  position: fixed; z-index: 5; left: var(--zero-dl-x, calc(50% + 96px)); top: var(--zero-dl-y, 23px);
+  box-sizing: border-box; width: var(--zero-dl-size); height: var(--zero-dl-size); min-width: 0;
+  margin: calc(var(--zero-dl-size) / -2) 0 0; padding: 0; border: none; border-radius: 50%; appearance: none;
+  display: grid; place-items: center; cursor: pointer; -moz-window-dragging: no-drag;
+  color: var(--zero-piece-text, #fff); text-shadow: var(--zero-glass-halo);
+  background: var(--zero-glass-fill);
+  backdrop-filter: blur(10px) saturate(1.7) brightness(1.06);
+  box-shadow: var(--zero-glass-edge);
+  /* Escondido: pequeño, borroso y pegado al borde de la isla, de donde surge. Con el movimiento suave no viaja y
+     crece menos (sin zooms grandes). */
+  opacity: 0; visibility: hidden; pointer-events: none; filter: blur(4px);
+  transform-origin: 0 50%;
+  transform: translateX(calc(-4px - 14px * var(--zero-travel))) scale(calc(.82 - .34 * var(--zero-travel)));
+  /* Al irse, el contenido se apaga antes y la forma se recoge hacia la isla. */
+  transition: opacity var(--zero-t-fade) var(--zero-soft) var(--zero-wait), filter var(--zero-t-fade) var(--zero-soft) var(--zero-wait),
+              transform var(--zero-t-morph) var(--zero-calm) var(--zero-wait), visibility 0s linear calc(var(--zero-t-morph) + var(--zero-wait)),
+              width var(--zero-t-move) var(--zero-calm), height var(--zero-t-move) var(--zero-calm), margin var(--zero-t-move) var(--zero-calm),
+              box-shadow 200ms var(--zero-soft), color var(--zero-t-ink) var(--zero-soft);
+}
+#zero-downloads[shown] {
+  opacity: 1; visibility: visible; pointer-events: auto; filter: none; transform: none;
+  transition: opacity var(--zero-t-fade) var(--zero-soft), filter var(--zero-t-fade) var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm),
+              visibility 0s, width var(--zero-t-move) var(--zero-calm), height var(--zero-t-move) var(--zero-calm), margin var(--zero-t-move) var(--zero-calm),
+              box-shadow 200ms var(--zero-soft), color var(--zero-t-ink) var(--zero-soft);
+}
+/* Junto al buscador del centro (la pestaña vacía), de su alto. */
+:root[zero][zero-empty] #zero-downloads { --zero-dl-size: 44px; }
+/* El filo de cristal, como el de las demás piezas (::after, arriba del todo), y el paso del ratón: una capa de luz. */
+#zero-downloads:is(:hover, [open]) { box-shadow: var(--zero-glass-edge), inset 0 0 0 30px var(--zero-piece-hover, rgba(255, 255, 255, .14)); }
+#zero-downloads:hover:active { box-shadow: var(--zero-glass-edge), inset 0 0 0 30px var(--zero-piece-hover, rgba(255, 255, 255, .14)), inset 0 0 0 30px var(--zero-piece-hover, rgba(255, 255, 255, .14)); }
+#zero-downloads:focus-visible { outline: 2px solid color-mix(in srgb, currentColor 70%, transparent); outline-offset: 2px; }
+
+/* La rueda: la pista se dibuja alrededor al surgir y el arco avanza con lo que lleva la tanda. */
+#zero-downloads .zero-dl-ring { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; overflow: visible; pointer-events: none; }
+:is(#zero-downloads, #zero-downloads-sheet) .zero-dl-ring circle { fill: none; stroke-width: 2px; stroke-linecap: round; }
+:is(#zero-downloads, #zero-downloads-sheet) .zero-dl-track { stroke: var(--zero-dl-track); }
+:is(#zero-downloads, #zero-downloads-sheet) .zero-dl-arc {
+  stroke: currentColor; stroke-dasharray: 100 100; stroke-dashoffset: 100;
+  transition: stroke-dashoffset 480ms var(--zero-calm), stroke var(--zero-t-fade) var(--zero-soft), opacity var(--zero-t-fade) var(--zero-soft);
+}
+#zero-downloads .zero-dl-track {
+  stroke-dasharray: 100 100; stroke-dashoffset: 100;
+  transition: stroke-dashoffset var(--zero-t-move) var(--zero-calm), opacity var(--zero-t-fade) var(--zero-soft);
+}
+#zero-downloads[shown] .zero-dl-track { stroke-dashoffset: 0; transition-delay: var(--zero-enter); }
+#zero-downloads:not([shown]) .zero-dl-arc { opacity: 0; }
+/* Sin saber cuánto pesa: un trozo de arco que gira sin fin. */
+#zero-downloads[spinning][data-phase="active"] .zero-dl-ring,
+#zero-downloads-sheet .zero-dl-item[spinning][data-state="downloading"] .zero-dl-ring { animation: zero-dl-spin 1100ms linear infinite; }
+@keyframes zero-dl-spin { from { rotate: -90deg; } to { rotate: 270deg; } }
+/* Terminado (y sin ver): la rueda, cerrada y del verde de Zero; la flecha baja a la bandeja y se va, y se dibuja el ✓. */
+#zero-downloads[data-phase="done"] .zero-dl-arc { stroke: var(--zero-dl-accent); }
+/* Algo falló: sin rueda, una señal de aviso. En pausa, la rueda a media luz. Visto todo, la rueda se apaga y el botón
+   espera un rato antes de irse. */
+#zero-downloads[data-phase="failed"] .zero-dl-arc { opacity: 0; stroke: var(--zero-dl-alert); }
+#zero-downloads[data-phase="paused"] .zero-dl-arc { opacity: .5; }
+#zero-downloads:is([data-phase="idle"], :not([data-phase])) .zero-dl-ring circle { opacity: 0; transition-delay: 0s, var(--zero-wait); }
+
+/* El dibujo: flecha y bandeja, el ✓ y el aviso, en trazos del color del texto. */
+#zero-downloads .zero-dl-glyph {
+  position: relative; width: calc(var(--zero-dl-size) * .47); height: calc(var(--zero-dl-size) * .47); overflow: visible;
+  fill: none; stroke: currentColor; stroke-width: 1.7px; stroke-linecap: round; stroke-linejoin: round;
+  filter: drop-shadow(0 .5px .5px rgba(0, 0, 0, .18));
+  transition: width var(--zero-t-move) var(--zero-calm), height var(--zero-t-move) var(--zero-calm);
+}
+:root[zero][zero-sol] #zero-downloads .zero-dl-glyph { filter: none; }
+#zero-downloads .zero-dl-glyph > * { transform-box: fill-box; transform-origin: 50% 50%; }
+/* Al surgir, la flecha llega de arriba un momento después que la forma. */
+#zero-downloads .zero-dl-arrow, #zero-downloads .zero-dl-tray {
+  opacity: 0; transform: translateY(-3px);
+  transition: opacity var(--zero-t-fade) var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm);
+}
+#zero-downloads[shown] :is(.zero-dl-arrow, .zero-dl-tray) { opacity: 1; transform: none; transition-delay: var(--zero-enter); }
+#zero-downloads[shown]:is([data-phase="done"], [data-phase="failed"]) .zero-dl-arrow { opacity: 0; transform: translateY(4px); transition-delay: 0s; }
+#zero-downloads[shown]:is([data-phase="done"], [data-phase="failed"]) .zero-dl-tray { opacity: 0; transform: scaleX(.4); transition-delay: 60ms; }
+#zero-downloads .zero-dl-check {
+  stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0;
+  transition: stroke-dashoffset 160ms var(--zero-soft), opacity 160ms var(--zero-soft);
+}
+#zero-downloads[shown][data-phase="done"] .zero-dl-check {
+  stroke-dashoffset: 0; opacity: 1;
+  transition: stroke-dashoffset 520ms var(--zero-calm) 220ms, opacity 120ms var(--zero-soft) 220ms;
+}
+#zero-downloads .zero-dl-alert { color: var(--zero-dl-alert); stroke: currentColor; opacity: 0; transform: translateY(-3px); transition: opacity var(--zero-t-fade) var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm); }
+#zero-downloads .zero-dl-alert > path:first-child { stroke-dasharray: 1 1; stroke-dashoffset: 1; transition: stroke-dashoffset 420ms var(--zero-calm); }
+#zero-downloads .zero-dl-dot { stroke-width: 2.2px; }
+#zero-downloads[shown][data-phase="failed"] .zero-dl-alert { opacity: 1; transform: none; transition-delay: 160ms; }
+#zero-downloads[shown][data-phase="failed"] .zero-dl-alert > path:first-child { stroke-dashoffset: 0; transition-delay: 160ms; }
+
+/* Otra descarga que se suma con el botón ya a la vista: una onda de luz que sale de él y se apaga (sin rebotes). */
+#zero-downloads::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: 0 0 0 1.5px currentColor; opacity: 0;
+}
+#zero-downloads[pulse]::before { animation: zero-dl-pulse 1100ms var(--zero-calm) both; }
+@keyframes zero-dl-pulse { from { opacity: .5; transform: scale(1); } to { opacity: 0; transform: scale(calc(1 + .45 * var(--zero-travel, 1))); } }
+
+/* En una ventana estrecha la isla le deja sitio (su hueco entre los botones de ventana, menos el del botón a cada
+   lado, para que siga centrada): así nunca pisa el pomodoro ni se sale. */
+#main-window[zero] #navigator-toolbox[zero-downloads] { width: min(var(--zero-island-w, 176px), 100vw - 248px) !important; }
+#main-window[zero][zero-empty] #navigator-toolbox[zero-downloads] { width: min(var(--zero-island-w, 176px), 100vw - 272px) !important; }
+
+/* El desplegable: una hoja de cristal que cuelga del botón (zero-downloads la alinea por su derecha y la mete en la
+   ventana). Al abrirse crece desde el botón y luego entran las filas; al cerrarse, al revés. */
+#zero-downloads-sheet {
+  position: fixed; z-index: 8; left: var(--zero-dl-left, calc(50% - 176px)); top: var(--zero-dl-top, 48px);
+  box-sizing: border-box; width: var(--zero-dl-width, 352px); max-height: calc(100vh - var(--zero-dl-top, 48px) - 16px);
+  display: flex; flex-direction: column; padding: 10px 6px 6px; border-radius: 20px;
+  color: var(--zero-piece-text, #fff); font: 500 12.5px system-ui, sans-serif; -moz-window-dragging: no-drag;
+  background: var(--zero-sheet);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 24px 60px rgba(0, 0, 0, .38), 0 0 0 .5px rgba(0, 0, 0, .45);
+  transform-origin: var(--zero-dl-origin, 50%) -10px;
+  /* Cerrada: recogida en un círculo bajo el botón (se destapa desde ahí con clip-path, que el movimiento suave
+     también hace: no viaja ni se amplía). */
+  clip-path: inset(0 calc(100% - var(--zero-dl-origin, 50%) - 22px) calc(100% - 44px) calc(var(--zero-dl-origin, 50%) - 22px) round 22px);
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transform: translateY(calc(-4px * var(--zero-travel)));
+  transition: opacity 240ms var(--zero-soft) calc(var(--zero-wait) + 220ms), clip-path var(--zero-t-morph) var(--zero-calm) var(--zero-wait),
+              transform var(--zero-t-morph) var(--zero-calm) var(--zero-wait), visibility 0s linear calc(var(--zero-t-morph) + var(--zero-wait));
+}
+#zero-downloads-sheet[open] {
+  /* (más grande que la hoja: su sombra no se corta) */
+  clip-path: inset(-24px -64px -96px -64px round 84px);
+  opacity: 1; visibility: visible; pointer-events: auto; transform: none;
+  transition: opacity 160ms var(--zero-soft), clip-path var(--zero-t-morph) var(--zero-calm), transform var(--zero-t-morph) var(--zero-calm), visibility 0s;
+}
+#zero-downloads-sheet:focus-visible { outline: none; }
+/* El contenido: al abrir, tras la forma y una fila tras otra; al cerrar, se va primero. */
+#zero-downloads-sheet > :is(header, .zero-dl-list > li, .zero-dl-empty, footer) {
+  opacity: 0; transform: translateY(-3px);
+  transition: opacity 120ms var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm);
+}
+#zero-downloads-sheet > .zero-dl-list > li { opacity: 0; transform: translateY(-3px); transition: opacity 120ms var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm), background-color 200ms var(--zero-soft); }
+#zero-downloads-sheet[open] > :is(header, .zero-dl-empty, footer),
+#zero-downloads-sheet[open] > .zero-dl-list > li {
+  opacity: 1; transform: none;
+  transition: opacity var(--zero-t-fade) var(--zero-soft) calc(var(--zero-enter) + var(--zero-dl-i, 0) * 35ms),
+              transform var(--zero-t-morph) var(--zero-calm) calc(var(--zero-enter) + var(--zero-dl-i, 0) * 35ms), background-color 200ms var(--zero-soft);
+}
+#zero-downloads-sheet[open] > footer { transition-delay: calc(var(--zero-enter) + 120ms); }
+
+#zero-downloads-sheet header { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; margin: 0 6px 6px 10px; }
+#zero-downloads-sheet h4 { margin: 0; font: 600 13.5px system-ui, sans-serif; }
+#zero-downloads-sheet button { appearance: none; min-width: 0; margin: 0; border: none; color: inherit; font: inherit; }
+#zero-downloads-sheet :is(.zero-dl-clear, .zero-dl-all) { cursor: pointer; transition: background-color 200ms var(--zero-soft), opacity 200ms var(--zero-soft); }
+#zero-downloads-sheet .zero-dl-clear { height: 24px; padding: 0 10px; border-radius: 999px; background: transparent; font: 600 11.5px system-ui, sans-serif; color: var(--zero-piece-quiet); }
+#zero-downloads-sheet .zero-dl-clear:hover { background: var(--zero-piece-hover); color: var(--zero-piece-text); }
+#zero-downloads-sheet .zero-dl-clear[hidden] { display: inline-block; visibility: hidden; }
+#zero-downloads-sheet :is(button, [tabindex]):focus-visible { outline: 2px solid color-mix(in srgb, currentColor 60%, transparent); outline-offset: -2px; }
+
+/* La lista: lo más nuevo arriba; si no cabe, se desplaza y se funde por los bordes. */
+#zero-downloads-sheet .zero-dl-list {
+  flex: 1 1 auto; min-height: 0; margin: 0; padding: 2px 0; list-style: none;
+  display: flex; flex-direction: column; gap: 2px;
+  overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain;
+  mask-image: linear-gradient(to bottom, transparent, #000 4px, #000 calc(100% - 4px), transparent);
+}
+#zero-downloads-sheet .zero-dl-item { position: relative; flex: none; display: flex; align-items: center; border-radius: 14px; }
+#zero-downloads-sheet .zero-dl-item:is(:hover, :focus-within) { background-color: var(--zero-piece-hover); }
+#zero-downloads-sheet .zero-dl-main {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 4px 6px 6px; border-radius: 14px;
+  background: transparent; text-align: start; cursor: default;
+}
+#zero-downloads-sheet .zero-dl-main[openable] { cursor: pointer; }
+#zero-downloads-sheet .zero-dl-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+#zero-downloads-sheet .zero-dl-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#zero-downloads-sheet .zero-dl-detail { font-size: 11.5px; color: var(--zero-piece-quiet); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#zero-downloads-sheet .zero-dl-item:is([data-state="failed"], [data-state="blocked"]) .zero-dl-detail { color: var(--zero-dl-alert); }
+#zero-downloads-sheet .zero-dl-item:is([data-state="canceled"], [gone]) :is(.zero-dl-name, .zero-dl-file) { opacity: .55; }
+
+/* Cada descarga: el icono de su tipo dentro de su propia rueda. Al acabar, la rueda se cierra en verde, se apaga y
+   queda una marca pequeña con el ✓ (o con el aviso, si falló). */
+#zero-downloads-sheet .zero-dl-file { position: relative; flex: none; width: 36px; height: 36px; display: grid; place-items: center; }
+#zero-downloads-sheet .zero-dl-ring { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; overflow: visible; transition: opacity 600ms var(--zero-soft); }
+#zero-downloads-sheet .zero-dl-item[data-state="done"] .zero-dl-arc { stroke: var(--zero-dl-accent); }
+#zero-downloads-sheet .zero-dl-item:is([data-state="done"], [data-state="failed"], [data-state="blocked"], [data-state="canceled"]) .zero-dl-ring { opacity: 0; transition-delay: 700ms; }
+#zero-downloads-sheet .zero-dl-item[data-state="paused"] .zero-dl-arc { opacity: .5; }
+#zero-downloads-sheet .zero-dl-type {
+  position: relative; width: 26px; height: 26px; border-radius: 50%;
+  background: color-mix(in srgb, var(--zero-dl-tint, currentColor) 20%, transparent);
+  transition: width var(--zero-t-morph) var(--zero-calm), height var(--zero-t-morph) var(--zero-calm);
+}
+/* Terminada, el icono ocupa el sitio de la rueda. */
+#zero-downloads-sheet .zero-dl-item:not([data-state="downloading"], [data-state="paused"]) .zero-dl-type { width: 32px; height: 32px; transition-delay: 700ms; }
+#zero-downloads-sheet .zero-dl-type::before {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 15px; height: 15px;
+  background-color: color-mix(in srgb, var(--zero-dl-tint, currentColor) 72%, var(--zero-piece-text, #fff));
+  mask: var(--zero-dl-icon) center / contain no-repeat;
+}
+#zero-downloads-sheet .zero-dl-badge {
+  position: absolute; right: -1px; bottom: -1px; width: 14px; height: 14px; overflow: visible;
+  opacity: 0; transform: scale(.6); transition: opacity var(--zero-t-fade) var(--zero-soft), transform var(--zero-t-morph) var(--zero-calm);
+}
+#zero-downloads-sheet .zero-dl-badge circle { fill: var(--zero-dl-accent); stroke: var(--zero-sheet, #1c1c20); stroke-width: 1.5px; }
+#zero-downloads-sheet .zero-dl-badge path { fill: none; stroke: #fff; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+#zero-downloads-sheet .zero-dl-badge-check { stroke-dasharray: 1 1; stroke-dashoffset: 1; transition: stroke-dashoffset 480ms var(--zero-calm); }
+#zero-downloads-sheet .zero-dl-badge-alert { opacity: 0; }
+#zero-downloads-sheet .zero-dl-item:is([data-state="done"], [data-state="failed"], [data-state="blocked"]) .zero-dl-badge { opacity: 1; transform: none; transition-delay: 380ms; }
+#zero-downloads-sheet .zero-dl-item[data-state="done"] .zero-dl-badge-check { stroke-dashoffset: 0; transition-delay: 520ms; }
+#zero-downloads-sheet .zero-dl-item:is([data-state="failed"], [data-state="blocked"]) .zero-dl-badge circle { fill: var(--zero-dl-alert); }
+#zero-downloads-sheet .zero-dl-item:is([data-state="failed"], [data-state="blocked"]) .zero-dl-badge-check { display: none; }
+#zero-downloads-sheet .zero-dl-item:is([data-state="failed"], [data-state="blocked"]) .zero-dl-badge-alert { opacity: 1; }
+#zero-downloads-sheet .zero-dl-item[gone] .zero-dl-badge { opacity: 0; }
+
+/* Los tipos de archivo: un dibujo de trazo y un tono suave cada uno. */
+#zero-downloads-sheet .zero-dl-item {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4.25 1.75h5L12.25 4.75v9.5h-8z'/%3E%3Cpath d='M9.25 1.75v3h3'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item:is([data-kind="doc"], [data-kind="pdf"]) {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M4.25 1.75h5L12.25 4.75v9.5h-8z'/%3E%3Cpath d='M9.25 1.75v3h3M6.5 8h3.5M6.5 10.75h3.5'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="sheet"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='2.25' y='2.25' width='11.5' height='11.5' rx='2'/%3E%3Cpath d='M2.25 6.25h11.5M2.25 10h11.5M6.5 6.25v7.5'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="slides"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='1.75' y='2.5' width='12.5' height='8.5' rx='1.5'/%3E%3Cpath d='M8 11v2.75M5.5 13.75h5M5 8.25l2-2 1.5 1.5 2.5-2.5'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="image"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='1.75' y='2.75' width='12.5' height='10.5' rx='2'/%3E%3Cpath d='M2.25 11.5 5.75 8l2.5 2.5 1.75-1.75 3.5 3.5'/%3E%3Ccircle cx='10.6' cy='5.9' r='1.1'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="video"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='1.75' y='3' width='12.5' height='10' rx='2'/%3E%3Cpath d='M6.75 6v4l3.25-2z'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="audio"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M6 12.25V3.75l7-1.5v8.5'/%3E%3Ccircle cx='4.25' cy='12.25' r='1.75'/%3E%3Ccircle cx='11.25' cy='10.75' r='1.75'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="archive"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='2.25' y='2.25' width='11.5' height='11.5' rx='2'/%3E%3Cpath d='M8 2.25v1.25M8 5v1.25M8 7.75V9'/%3E%3Crect x='6.75' y='9' width='2.5' height='2.75' rx='.6'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="app"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Crect x='1.75' y='2.75' width='12.5' height='10.5' rx='2'/%3E%3Cpath d='M1.75 6h12.5'/%3E%3Ccircle cx='4.1' cy='4.4' r='.35'/%3E%3Ccircle cx='5.9' cy='4.4' r='.35'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="code"] {
+  --zero-dl-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M5.25 4.75 2 8l3.25 3.25M10.75 4.75 14 8l-3.25 3.25M9 3.25 7 12.75'/%3E%3C/svg%3E");
+}
+#zero-downloads-sheet .zero-dl-item[data-kind="pdf"] { --zero-dl-tint: #e5534b; }
+#zero-downloads-sheet .zero-dl-item[data-kind="doc"] { --zero-dl-tint: #4a7bd8; }
+#zero-downloads-sheet .zero-dl-item[data-kind="sheet"] { --zero-dl-tint: #2f9e6e; }
+#zero-downloads-sheet .zero-dl-item[data-kind="slides"] { --zero-dl-tint: #e07b39; }
+#zero-downloads-sheet .zero-dl-item[data-kind="image"] { --zero-dl-tint: #34a26a; }
+#zero-downloads-sheet .zero-dl-item[data-kind="video"] { --zero-dl-tint: #8a63d2; }
+#zero-downloads-sheet .zero-dl-item[data-kind="audio"] { --zero-dl-tint: #d65a9a; }
+#zero-downloads-sheet .zero-dl-item[data-kind="archive"] { --zero-dl-tint: #c8913a; }
+#zero-downloads-sheet .zero-dl-item[data-kind="app"] { --zero-dl-tint: #6b8796; }
+#zero-downloads-sheet .zero-dl-item[data-kind="code"] { --zero-dl-tint: #3b8fa8; }
+
+/* Las acciones de cada descarga: a la derecha, del color del texto; salen al pasar por la fila (o al llegar con el
+   teclado). Reintentar y seguir, que es lo que pide una fallida o una en pausa, se ven siempre. */
+#zero-downloads-sheet .zero-dl-actions { flex: none; display: flex; align-items: center; gap: 2px; padding-inline-end: 6px; }
+#zero-downloads-sheet .zero-dl-act {
+  width: 28px; height: 28px; padding: 0; border-radius: 50%; display: grid; place-items: center; background: transparent; cursor: pointer;
+  opacity: 0; transition: opacity 200ms var(--zero-soft), background-color 200ms var(--zero-soft);
+}
+#zero-downloads-sheet .zero-dl-act[hidden] { display: none; }
+#zero-downloads-sheet .zero-dl-act::before { content: ""; width: 14px; height: 14px; background-color: currentColor; mask: var(--zero-icon) center / contain no-repeat; }
+#zero-downloads-sheet .zero-dl-item:is(:hover, :focus-within) .zero-dl-act,
+#zero-downloads-sheet .zero-dl-act:is([data-action="retry"], [data-action="resume"]) { opacity: .8; }
+#zero-downloads-sheet .zero-dl-act:hover { opacity: 1; background-color: var(--zero-piece-hover); }
+#zero-downloads-sheet .zero-dl-act:focus-visible { opacity: 1; }
+#zero-downloads-sheet .zero-dl-act[data-action="folder"] { --zero-icon: url("chrome://global/skin/icons/folder.svg"); }
+#zero-downloads-sheet .zero-dl-act[data-action="retry"] { --zero-icon: url("chrome://global/skin/icons/reload.svg"); }
+#zero-downloads-sheet .zero-dl-act[data-action="resume"] { --zero-icon: url("chrome://global/skin/media/play-fill.svg"); }
+#zero-downloads-sheet .zero-dl-act:is([data-action="cancel"], [data-action="remove"]) { --zero-icon: url("chrome://global/skin/icons/close.svg"); }
+
+#zero-downloads-sheet .zero-dl-empty { display: none; margin: 6px 10px 10px; color: var(--zero-piece-quiet); }
+#zero-downloads-sheet[empty] .zero-dl-empty { display: block; }
+#zero-downloads-sheet[empty] .zero-dl-list { display: none; }
+/* Todas las descargas (la biblioteca de Gecko): una fila tranquila al pie. */
+#zero-downloads-sheet footer { flex: none; margin-top: 4px; padding-top: 4px; border-top: .5px solid rgba(127, 127, 127, .22); }
+#zero-downloads-sheet .zero-dl-all {
+  width: 100%; display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: 12px; background: transparent;
+  color: var(--zero-piece-quiet); font-weight: 600; text-align: start;
+}
+#zero-downloads-sheet .zero-dl-all::before { content: ""; flex: none; width: 15px; height: 15px; margin-inline: 1px; background-color: currentColor; mask: url("chrome://browser/skin/downloads/downloads.svg") center / contain no-repeat; }
+#zero-downloads-sheet .zero-dl-all:hover { background: var(--zero-piece-hover); color: var(--zero-piece-text); }
+
+/* La luz (zero-sol): la hoja y el filo de la luz, el acento de la luz para lo terminado; en claro, el aviso más oscuro. */
+:root[zero][zero-sol] { --zero-dl-accent: var(--sol-accent, #3a8f74); }
+:root[zero][zero-sol] #zero-downloads-sheet {
+  box-shadow: 0 0 0 .5px var(--zero-rim), 0 1px 2px rgb(from var(--sol-shadow) r g b / .08), 0 18px 44px -8px rgb(from var(--sol-shadow) r g b / .24);
+}
+:root[zero][zero-sol-scheme="light"], :root[zero][zero-frame-ink]:not([zero-sol]) { --zero-dl-alert: #a8382a; }
+:root[zero][zero-sol] #zero-downloads-sheet footer { border-top-color: rgb(from var(--sol-line) r g b / .8); }
+/* Sin la luz: sobre el marco claro, en tinta (como las demás piezas). */
+:root[zero-frame-ink]:not([zero-full], [zero-sol]) #zero-downloads:not([zero-ink]) { color: #1d2321; text-shadow: none; }
+:root[zero][zero-frame-ink]:not([zero-sol]) #zero-downloads-sheet { box-shadow: inset 0 1px 0 #fff, 0 24px 60px rgba(18, 22, 28, .16), 0 0 0 .5px rgba(18, 22, 28, .12); }
+
+/* Sin movimiento (elegido en los ajustes): todo al momento, sin ruedas que giran ni ondas. */
+:root[zero-motion="off"] :is(#zero-downloads, #zero-downloads *, #zero-downloads::before, #zero-downloads-sheet, #zero-downloads-sheet *) {
+  transition-duration: 1ms !important; transition-delay: 0ms !important; animation: none !important;
+}
+
 /* ---------------------------------------------------------------- pantalla completa */
 
 /* Un vídeo (o lo que sea) a pantalla completa: toda la pantalla y nada de Zero encima. */
 :root[zero][inDOMFullscreen] #tabbrowser-tabpanels { margin: 0 !important; }
 :root[zero][inDOMFullscreen] #tabbrowser-tabpanels > .browserSidebarContainer { border-radius: 0 !important; box-shadow: none !important; }
-:root[zero][inDOMFullscreen] :is(#zero-dock, #zero-rail, #zero-edge, #zero-mark, #zero-lights, #zero-grow, #zero-notch, #zero-pomo, #zero-settings, #zero-break, #zero-blocked, #zero-bg, #zero-pane, .zero-glass) { display: none !important; }
+:root[zero][inDOMFullscreen] :is(#zero-dock, #zero-rail, #zero-edge, #zero-mark, #zero-lights, #zero-grow, #zero-notch, #zero-pomo, #zero-settings, #zero-break, #zero-blocked, #zero-bg, #zero-pane, .zero-glass, #zero-downloads, #zero-downloads-sheet) { display: none !important; }
 /* La ventana a pantalla completa (el botón verde en macOS, F11): Zero sigue igual, ocupando toda la pantalla,
    sin esquinas ni canto (Dani, 15-10: «se escondía todo y quedaba la web sola»). Para la web sola, «Ampliar». */
 :root[zero]:is([inFullscreen], [sizemode="fullscreen"]) { --zero-win-radius: 0px; --zero-bg-opacity: 1 !important; }
@@ -1703,7 +2011,7 @@
 :root[zero][zero-os="windows"][sizemode="maximized"] { --zero-win-radius: 0px; }
 /* Con el cristal de macOS, detrás de las piezas no hay nada que desenfocar (la ventana es transparente y el
    desenfoque lo pone macOS): sin el de CSS, que dejaba una raya recta bajo la isla (Dani, 15-10). */
-:root[zero][zero-os="mac"][zero-backdrop="system"] :is(#nav-bar, #zero-rail, #zero-dock > .zero-pill, #zero-mark, #zero-grow, #zero-settings, #zero-lights::before, #zero-engines, #urlbar .urlbarView) {
+:root[zero][zero-os="mac"][zero-backdrop="system"] :is(#nav-bar, #zero-rail, #zero-dock > .zero-pill, #zero-mark, #zero-grow, #zero-settings, #zero-lights::before, #zero-engines, #urlbar .urlbarView, #zero-downloads, #zero-downloads-sheet) {
   backdrop-filter: none !important;
 }
 
@@ -1893,7 +2201,7 @@
   --zero-sheet: rgba(250, 250, 249, .94);
 }
 /* El filo de las piezas: una línea neutra que se apaga a media altura (en Claro, los colores de la pompa). */
-#main-window[zero][zero-variant="sobrio"] #nav-bar::after, :root[zero][zero-variant="sobrio"] :is(#zero-rail, #zero-pomo, #zero-grow, #zero-settings, #zero-dock > .zero-pill)::after {
+#main-window[zero][zero-variant="sobrio"] #nav-bar::after, :root[zero][zero-variant="sobrio"] :is(#zero-rail, #zero-pomo, #zero-grow, #zero-settings, #zero-dock > .zero-pill, #zero-downloads)::after {
   border-color: var(--zero-rim) !important;
 }
 /* La isla, la columna y sus pastillas: el mismo cristal (ahumado o esmerilado). */
@@ -2731,7 +3039,7 @@
 :root[zero][zero-sol-scheme="dark"] { color-scheme: dark; }
 
 /* El filo: una línea fina, continua y gris clara, sin los colores de la pompa. */
-:root[zero][zero-sol][zero-os] :is(#nav-bar, #zero-rail, #zero-pomo, #zero-grow, #zero-settings, #zero-dock > .zero-pill)::after {
+:root[zero][zero-sol][zero-os] :is(#nav-bar, #zero-rail, #zero-pomo, #zero-grow, #zero-settings, #zero-dock > .zero-pill, #zero-downloads)::after {
   border-color: var(--zero-rim) !important; border-width: .5px !important; mask-image: none !important;
 }
 
@@ -2796,7 +3104,7 @@
 :root[zero][zero-material][zero-backdrop="system"] body::after { display: none !important; }
 /* Detrás de las piezas del marco no hay nada que desenfocar en Gecko (el material lo pone Windows): sin el
    desenfoque de CSS, que costaría en cada fotograma sin verse. */
-:root[zero][zero-material][zero-backdrop="system"] :is(#nav-bar, #zero-rail, #zero-dock > .zero-pill, #zero-mark, #zero-grow, #zero-settings, #zero-lights::before, #zero-engines) {
+:root[zero][zero-material][zero-backdrop="system"] :is(#nav-bar, #zero-rail, #zero-dock > .zero-pill, #zero-mark, #zero-grow, #zero-settings, #zero-lights::before, #zero-engines, #zero-downloads, #zero-downloads-sheet) {
   backdrop-filter: none !important;
 }
 
