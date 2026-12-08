@@ -2514,6 +2514,9 @@
 :root[zero-frame-ink] #zero-notas { --zero-ia-accent: #2f7d64; --zero-rotulador: #ffe27a; box-shadow: inset 0 1px 0 #fff, 0 24px 60px rgba(18, 22, 28, .16), 0 0 0 .5px rgba(18, 22, 28, .12); }
 #zero-notas[open] { opacity: 1; translate: 0 0; scale: 1; pointer-events: auto; visibility: visible; transition-delay: 0s; }
 #zero-notas[resizing] { transition: none; user-select: none; }
+/* En Estudio, la hoja del bloc casi opaca y más desenfocada: con una foto de fondo con letras y detalle, se colaban
+   detrás de lo que escribes (Risco, 08-12). */
+:root[zero][zero-estudio] :is(#zero-notas, #zero-ia) { background: rgb(from var(--zero-sheet) r g b / .97); backdrop-filter: blur(32px) saturate(1.3); }
 :root[zero-full] #zero-notas, :root[zero][inDOMFullscreen] #zero-notas { display: none; }
 #zero-notas .zero-ia-grip-w { position: absolute; z-index: 3; top: 18px; bottom: 18px; left: 0; width: 7px; cursor: ew-resize; }
 #zero-notas[style*="right: auto"] .zero-ia-grip-w { left: auto; right: 0; }
