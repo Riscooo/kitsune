@@ -1,6 +1,8 @@
 /* Kitsune Zero · tus estadísticas: una pastilla de la columna (entre los accesos directos y los ajustes) que abre un
- * panel con dónde pasas el tiempo, cuántas búsquedas haces y en qué se te va (Risco, 9-11). Desde el 23-11, a toda la
- * ventana y con logros: «que se abra una especie de dashboard en toda la pantalla con el tiempo de uso… y meter logros».
+ * panel con dónde pasas el tiempo, cuántas búsquedas haces y en qué se te va (Risco, 9-11). Desde el 23-11, con logros.
+ * Desde el 08-12, una hoja de cristal que brota de su pastilla y flota sobre la ventana (Risco: «el tema de las stats,
+ * viendo la estética de todo el navegador, me parece extremadamente feo»): primero cuánto y cómo va el periodo, luego en
+ * qué, dónde y lo que has estudiado, y los logros en una fila. Sin rejillas de casillas ni cifras sueltas en tarjetas.
  *
  * Cómo se cuenta (uno para todas las ventanas):
  * - Tiempo: cada 5 s, a la web (su dominio) de la pestaña que se ve en la ventana con el foco, si la persona está
@@ -16,7 +18,8 @@
  */
 import { setInterval, clearInterval } from 'resource://gre/modules/Timer.sys.mjs';
 import { prefName } from './zero-config.sys.mjs';
-import { dayKey, emptyData, sanitize, addTime, addSearch, addPage, addCount, merge, prune, summarize, compare, byMonth, calendar, formatDuration, CATEGORIES } from './zero-stats.mjs';
+import { animates } from './zero-motion.sys.mjs';
+import { dayKey, emptyData, sanitize, addTime, addSearch, addPage, addCount, merge, prune, summarize, compare, byMonth, shares, axis, siteName, formatDuration, CATEGORIES } from './zero-stats.mjs';
 import { estado, medidas, nuevos } from './zero-logros.mjs';
 
 const HTML = 'http://www.w3.org/1999/xhtml';
@@ -97,11 +100,14 @@ function isPrivate(win) {
   try { return ChromeUtils.importESModule('resource://gre/modules/PrivateBrowsingUtils.sys.mjs').PrivateBrowsingUtils.isWindowPrivate(win); } catch { return false; }
 }
 
-/** El dominio que cuenta de una dirección (www.youtube.com → youtube.com), o null si no es una web. */
+/** El dominio que cuenta de una dirección (www.youtube.com → youtube.com; las plataformas de clase, enteras:
+ *  campus.digitechfp.com), o null si no es una web. */
 export function siteOf(uri) {
   try {
     if (!/^https?$/.test(uri.scheme)) return null;
-    try { return Services.eTLD.getBaseDomain(uri); } catch { return uri.host.replace(/^www\./, '') || null; }
+    let base = null;
+    try { base = Services.eTLD.getBaseDomain(uri); } catch { /* una IP o un nombre suelto: el nombre */ }
+    return siteName(uri.host, base);
   } catch { return null; }
 }
 
@@ -186,162 +192,290 @@ export async function forget() {
 /** Para las pruebas: lo contado ahora mismo y contar ya una vuelta. */
 export const _debug = { tick: win => tick(win), visited, data: () => tracker.data, save, load, file: () => path() };
 
-// ---------------------------------------------------------------- el panel, a pantalla completa
+// ---------------------------------------------------------------- el panel: una hoja de cristal que brota de su pastilla
 
 const ICON = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="2" y="8" width="3" height="6" rx="1.2"/><rect x="6.5" y="4" width="3" height="10" rx="1.2"/><rect x="11" y="1.5" width="3" height="12.5" rx="1.2"/></svg>');
 const SPANS = [1, 7, 30, 365];
-const WEEKS = 27;
 const locale = t => t('es-ES', 'en-GB');
 const dateOf = day => { const [y, m, d] = day.split('-').map(Number); return new Date(y, m - 1, d); };
+const cap = text => (text ? text[0].toUpperCase() + text.slice(1) : text);
+const brief = (fmt, date) => fmt.format(date).replace('.', '');
+const pending = new WeakMap();   // las listas que están cambiando: su temporizador
+const icons = new Map();         // web → la dirección con favicon, o null (una vez por sesión)
 
-/** Las columnas de la gráfica: las horas de hoy, los días de la semana o del mes, o los meses del año. */
+/** Las columnas de la gráfica: las horas de hoy, los días de la semana o del mes, o los meses del año. Cada una con su
+ *  tiempo, lo que fue en modo Estudio, su etiqueta de debajo y lo que dice al pasar por encima. */
 function columns(sum, span, t) {
   const fmt = options => new Intl.DateTimeFormat(locale(t), options);
-  if (span === 1) return sum.hours.map((seconds, h) => ({ seconds, label: `${h}:00 – ${h + 1}:00`, tick: h % 6 === 0 ? `${h} h` : '' }));
-  if (span === 365) return byMonth(sum.days).slice(-12).map(({ month, seconds }) => {
-    const date = dateOf(`${month}-01`);
-    return { seconds, label: fmt({ month: 'long', year: 'numeric' }).format(date), tick: fmt({ month: 'short' }).format(date).replace('.', '') };
-  });
-  return sum.days.map(({ day, seconds }, i) => ({
-    seconds, label: fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(dateOf(day)),
-    tick: span === 7 ? fmt({ weekday: 'short' }).format(dateOf(day)).replace('.', '') : (sum.days.length - 1 - i) % 7 === 0 ? fmt({ day: 'numeric', month: 'short' }).format(dateOf(day)).replace('.', '') : '',
-  }));
-}
-
-/** El tope del eje: un número redondo de horas (o de minutos) por encima de lo más alto. */
-function topOf(seconds) {
-  const steps = [600, 1200, 1800, 3600, 2 * 3600, 3 * 3600, 4 * 3600, 6 * 3600, 8 * 3600, 12 * 3600, 24 * 3600];
-  return steps.find(step => step >= seconds) ?? Math.ceil(seconds / (24 * 3600)) * 24 * 3600;
-}
-
-function rows(win, st, items, cls = '') {
-  const doc = win.document, { t } = st, most = items[0]?.seconds || 1;
-  return items.map(({ name, seconds, value, icon }) => {
-    const kids = [];
-    if (icon) {
-      const img = el(doc, 'img', { src: icon, alt: '' });
-      img.addEventListener('error', () => img.replaceWith(el(doc, 'span', { class: 'zero-stats-letter', 'aria-hidden': 'true' }, [name[0].toUpperCase()])), { once: true });
-      kids.push(el(doc, 'span', { class: 'zero-stats-icon', 'aria-hidden': 'true' }, [img]));
-    }
-    kids.push(el(doc, 'span', { class: 'zero-stats-name' }, [name]), el(doc, 'span', { class: 'zero-stats-value' }, [value]),
-      el(doc, 'span', { class: 'zero-stats-bar', 'aria-hidden': 'true', style: `--zero-stats-w: ${Math.max(0.02, seconds / most).toFixed(3)}` }));
-    return el(doc, 'div', { class: `zero-stats-row ${cls}`, role: 'listitem', 'aria-label': `${name}: ${formatDuration(seconds, t)}` }, kids);
+  if (span === 1) {
+    const now = new Date().getHours();
+    return sum.hours.map((seconds, h) => ({ seconds, estudio: 0, now: h === now, tick: h % 6 === 0 ? `${h} h` : '', label: t(`De ${h}:00 a ${h + 1}:00`, `${h}:00 to ${h + 1}:00`) }));
+  }
+  if (span === 365) {
+    const months = byMonth(sum.days).slice(-12), long = fmt({ month: 'long', year: 'numeric' }), short = fmt({ month: 'short' });
+    return months.map(({ month, seconds, estudio }, i) => {
+      const date = dateOf(`${month}-01`);
+      return { seconds, estudio, now: i === months.length - 1, tick: brief(short, date), label: cap(long.format(date)) };
+    });
+  }
+  const weekday = fmt({ weekday: 'short' }), dayMonth = fmt({ day: 'numeric', month: 'short' }), long = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
+  const n = sum.days.length;
+  return sum.days.map(({ day, seconds, estudio }, i) => {
+    const date = dateOf(day), last = i === n - 1;
+    const tick = last ? t('hoy', 'today') : span === 7 ? brief(weekday, date) : (n - 1 - i) % 7 === 0 ? brief(dayMonth, date) : '';
+    return { seconds, estudio, now: last, tick, label: cap(long.format(date)) };
   });
 }
 
-/** Los logros, del grupo que falta menos al que falta más; los conseguidos, delante. */
-function renderAchievements(win, st, data) {
-  const doc = win.document, { t } = st, today = dayKey();
-  const list = estado(data, today);
-  const got = list.filter(item => item.dia).length;
-  st.achCount.textContent = `${got} ${t('de', 'of')} ${list.length}`;
-  const ordered = [...list].sort((a, b) => Number(!!b.dia) - Number(!!a.dia) || (b.dia ?? '').localeCompare(a.dia ?? '') || b.parte - a.parte);
-  st.achievements.replaceChildren(...ordered.map(item => {
-    const amount = item.unidad === 'tiempo' ? `${formatDuration(item.lleva, t)} ${t('de', 'of')} ${formatDuration(item.meta, t)}` : `${Math.floor(item.lleva)} ${t('de', 'of')} ${item.meta}`;
-    const when = item.dia ? new Intl.DateTimeFormat(locale(t), { day: 'numeric', month: 'short', year: 'numeric' }).format(dateOf(item.dia)) : amount;
-    const node = el(doc, 'div', { class: 'zero-logro', role: 'listitem', 'data-icono': item.icono, 'data-grado': item.grado, style: `--p: ${item.parte.toFixed(3)}`,
-      'aria-label': `${t(item.es, item.en)}. ${t(item.porque, item.why)}. ${item.dia ? t('Conseguido', 'Unlocked') : amount}` }, [
-      el(doc, 'span', { class: 'zero-logro-medalla', 'aria-hidden': 'true' }, [el(doc, 'i')]),
-      el(doc, 'b', {}, [t(item.es, item.en)]),
-      el(doc, 'small', {}, [t(item.porque, item.why)]),
-      el(doc, 'em', {}, [when]),
-    ]);
-    node.toggleAttribute('hecho', !!item.dia);
-    return node;
-  }));
+/** Cambia un texto fundiendo el de antes en el nuevo (las cifras se asientan; nada cambia de golpe). */
+function swap(win, st, box, text) {
+  const live = [...box.children].filter(node => !node.hasAttribute('leaving'));
+  if (!st.fresh && live.length === 1 && live[0].textContent === text) return;
+  for (const node of live) node.setAttribute('leaving', '');
+  if (st.fresh || !animates(win)) for (const node of [...box.children]) node.remove();
+  else win.setTimeout(() => { for (const node of box.querySelectorAll(':scope > [leaving]')) node.remove(); }, 460);
+  box.append(el(win.document, 'span', {}, [text]));
+}
+
+/** Pinta una lista: si son los mismos elementos en el mismo orden, los actualiza (las barras cambian de tamaño); si no,
+ *  lo de antes se funde y entra lo nuevo (con su animación de entrada, de CSS). */
+function keyed(win, st, box, items, keyOf, make, update) {
+  const keys = items.map(keyOf).join('\n');
+  if (!st.fresh && box.dataset.keys === keys && !pending.has(box)) {
+    [...box.children].forEach((node, i) => update(node, items[i], i));
+    return;
+  }
+  box.dataset.keys = keys;
+  const nodes = items.map((item, i) => { const node = make(item, i); node.style.setProperty('--i', String(i)); update(node, item, i); return node; });
+  win.clearTimeout(pending.get(box));
+  pending.delete(box);
+  const old = [...box.children];
+  if (st.fresh || !old.length || !animates(win)) { box.replaceChildren(...nodes); return; }
+  for (const node of old) node.setAttribute('leaving', '');
+  pending.set(box, win.setTimeout(() => { pending.delete(box); box.replaceChildren(...nodes); }, 170));
+}
+
+const tip = (node, value, label) => { node.dataset.tip = value; node.dataset.tipLabel = label; };
+
+/** El favicon de una web, si Kitsune lo tiene (con o sin «www.»); si no, su inicial sobre un color suyo. */
+function setIcon(win, box, site) {
+  const letter = () => {
+    const hue = [...site].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 360, 7);
+    box.replaceChildren(site[0].toUpperCase());
+    box.setAttribute('letter', '');
+    box.style.setProperty('--zero-stats-hue', String(hue));
+  };
+  const show = url => {
+    if (!url) { letter(); return; }
+    const img = el(win.document, 'img', { src: `page-icon:${url}`, alt: '' });
+    img.addEventListener('error', letter, { once: true });
+    box.removeAttribute('letter');
+    box.replaceChildren(img);
+  };
+  if (icons.has(site)) { show(icons.get(site)); return; }
+  letter();
+  void (async () => {
+    let found = null;
+    try {
+      const { PlacesUtils } = ChromeUtils.importESModule('resource://gre/modules/PlacesUtils.sys.mjs');
+      for (const url of [`https://${site}/`, `https://www.${site}/`, `http://${site}/`]) {
+        if (await PlacesUtils.favicons.getFaviconForPage(Services.io.newURI(url))) { found = url; break; }
+      }
+    } catch { /* sin Places: la inicial */ }
+    icons.set(site, found);
+    if (found && box.isConnected && box.dataset.site === site) show(found);
+  })();
 }
 
 function render(win, st) {
+  if (!st.root.hasAttribute('open')) return;
   const { t } = st, doc = win.document;
-  if (!st.panel.hasAttribute('open')) return;
-  const on = enabled(st.host);
-  st.panel.toggleAttribute('off', !on);
-  for (const button of st.spans.children) { const its = Number(button.dataset.span) === st.span; button.toggleAttribute('on', its); button.setAttribute('aria-checked', String(its)); }
-  const data = tracker.data ?? emptyData(), today = dayKey();
-  const sum = summarize(data, today, st.span);
+  const nf = new Intl.NumberFormat(locale(t));
+  const plural = (n, one, many) => `${nf.format(n)} ${n === 1 ? one : many}`;
+  st.root.toggleAttribute('off', !enabled(st.host));
+  paintSpans(st);
+  const data = tracker.data ?? emptyData(), today = dayKey(), span = st.span;
+  const sum = summarize(data, today, span);
 
-  // La cifra grande, y cómo va frente a lo de antes (en el año, sin comparar: no hay otro antes).
-  st.time.textContent = formatDuration(sum.total, t);
-  const { cambio } = st.span === 365 ? { cambio: null } : compare(data, today, st.span);
-  const before = { 1: t('que ayer', 'than yesterday'), 7: t('que los 7 días antes', 'than the 7 days before'), 30: t('que los 30 días antes', 'than the 30 days before') }[st.span];
+  // Lo primero: cuánto, cuánto de ello estudiando y cómo va frente a lo de antes (el año no se compara: no hay otro).
+  swap(win, st, st.total, formatDuration(sum.total, t));
+  st.totalWhat.textContent = { 1: t('en la web hoy', 'online today'), 7: t('en la web estos 7 días', 'online these 7 days'), 30: t('en la web estos 30 días', 'online these 30 days'), 365: t('en la web este año', 'online this year') }[span];
+  swap(win, st, st.study, formatDuration(sum.counters.estudio, t));
+  const { cambio } = span === 365 ? { cambio: null } : compare(data, today, span, span === 1 ? new Date().getHours() : null);
   const pct = cambio === null ? null : Math.round(Math.abs(cambio) * 100);
-  st.delta.textContent = pct === null ? '' : pct === 0 ? t('Igual', 'Same') : `${pct} % ${cambio < 0 ? t('menos', 'less') : t('más', 'more')} ${before}`;
-  const streak = medidas(data, today).racha;
-  st.streak.hidden = streak < 2;
-  st.streak.textContent = t(`${streak} días seguidos estudiando`, `${streak} study days in a row`);
-  st.study.textContent = formatDuration(sum.counters.estudio, t);
-  st.pomos.textContent = String(sum.counters.pomos);
-  st.notesCount.textContent = String(sum.counters.notas);
-  st.marks.textContent = String(sum.counters.subrayados);
-  st.searches.textContent = String(sum.searches);
-  st.pages.textContent = String(sum.pages);
+  const before = { 1: t('que ayer a estas horas', 'than yesterday by now'), 7: t('que los 7 días anteriores', 'than the 7 days before'), 30: t('que los 30 días anteriores', 'than the 30 days before') }[span];
+  swap(win, st, st.delta, pct === null ? '' : pct === 0 ? t(`Lo mismo ${before}`, `The same ${before}`) : `${pct} % ${cambio < 0 ? t('menos', 'less') : t('más', 'more')} ${before}`);
 
-  // La gráfica: una columna por hora, día o mes, con dos líneas de referencia y su valor al pasar el ratón.
-  const cols = columns(sum, st.span, t), top = topOf(Math.max(...cols.map(c => c.seconds), 60));
-  const axis = [top, top / 2].map(v => formatDuration(v, t));
-  [st.axisTop, st.axisMid].forEach((node, i) => { node.textContent = axis[i]; });
-  st.days.style.setProperty('--zero-stats-n', String(cols.length));
-  st.days.replaceChildren(...cols.map(({ seconds, label, tick }) => {
-    const text = `${label[0].toUpperCase()}${label.slice(1)} · ${seconds ? formatDuration(seconds, t) : t('nada', 'nothing')}`;
-    return el(doc, 'span', { class: 'zero-stats-day', role: 'listitem', tabindex: '0', 'aria-label': text, 'data-label': text, 'data-initial': tick, style: `--zero-stats-h: ${(seconds / top).toFixed(3)}` }, [el(doc, 'i')]);
-  }));
-  st.chartTitle.textContent = { 1: t('Hoy, hora a hora', 'Today, hour by hour'), 7: t('Cada día', 'Each day'), 30: t('Cada día', 'Each day'), 365: t('Cada mes', 'Each month') }[st.span];
-  st.dayTip.textContent = st.span === 1 && !cols.some(c => c.seconds) && sum.total ? t('Las horas se cuentan desde esta versión.', 'Hours are counted from this version on.') : '';
+  // La gráfica: columnas finas desde una línea; abajo, lo que fue en modo Estudio.
+  const cols = columns(sum, span, t);
+  const { top, ticks } = axis(Math.max(0, ...cols.map(c => c.seconds)));
+  keyed(win, st, st.grid, ticks, v => `${v}/${top}`,
+    () => el(doc, 'span', {}, [el(doc, 'small')]),
+    (node, v) => { node.style.setProperty('--y', (v / top).toFixed(4)); node.firstChild.textContent = formatDuration(v, t); });
+  st.cols.style.setProperty('--n', String(cols.length));
+  keyed(win, st, st.cols, cols, () => `${span}:${cols.length}:${cols[0]?.label}`,
+    () => el(doc, 'span', { class: 'zero-stats-day', role: 'listitem', tabindex: '0' }, [el(doc, 'span', { class: 'zero-stats-bar' }, [el(doc, 'i', { class: 'zero-stats-rest' }), el(doc, 'i', { class: 'zero-stats-studied' })])]),
+    (node, col) => {
+      const studied = Math.min(col.estudio, col.seconds), value = col.seconds ? formatDuration(col.seconds, t) : t('Nada', 'Nothing');
+      // El alto de la columna y, dentro, qué parte fue estudiando (las dos partes suman 1: con flex-grow menor que 1
+      // no llenarían la columna).
+      node.style.setProperty('--h', (col.seconds / top).toFixed(4));
+      node.style.setProperty('--s', col.seconds ? (studied / col.seconds).toFixed(4) : '0');
+      node.style.setProperty('--r', col.seconds ? (1 - studied / col.seconds).toFixed(4) : '0');
+      node.toggleAttribute('some', col.seconds > 0);
+      node.toggleAttribute('both', studied > 0 && col.seconds - studied > 0);
+      node.toggleAttribute('now', col.now);
+      node.dataset.tick = col.tick;
+      const extra = studied >= 60 ? ` · ${formatDuration(studied, t)} ${t('en modo Estudio', 'in Study mode')}` : '';
+      tip(node, value, `${col.label}${extra}`);
+      node.setAttribute('aria-label', `${col.label}: ${value}${extra}`);
+    });
 
-  // Dónde y en qué.
-  const sites = sum.sites.slice(0, 6);
-  st.sites.replaceChildren(...rows(win, st, sites.map(({ site, seconds }) => ({ name: site, seconds, value: formatDuration(seconds, t), icon: `page-icon:https://${site}/` }))));
-  st.sitesEmpty.hidden = sites.length > 0;
-  const cats = sum.categories.slice(0, 6).map(({ id, seconds }) => {
-    const info = CATEGORIES.find(c => c.id === id);
-    return { name: t(info?.es ?? id, info?.en ?? id), seconds, value: `${Math.round((sum.total ? seconds / sum.total : 0) * 100)} %` };
-  });
-  st.cats.replaceChildren(...rows(win, st, cats, 'zero-stats-cat'));
-  st.catsEmpty.hidden = cats.length > 0;
+  // En qué: una barra partida (cada categoría con su color, como mucho cuatro y «Lo demás») y su leyenda.
+  const name = id => { const info = CATEGORIES.find(c => c.id === id); return t(info?.es ?? id, info?.en ?? id); };
+  const what = shares(sum.categories);
+  const percent = share => (share < 0.005 ? '<1 %' : `${Math.round(share * 100)} %`);
+  const nameOf = item => (item.id === 'rest' ? t('Lo demás', 'Everything else') : name(item.id));
+  const detailOf = item => (item.id === 'rest' ? item.folded.slice(0, 4).map(f => name(f.id)).join(', ') : '');
+  keyed(win, st, st.split, what, item => item.id,
+    item => el(doc, 'i', { 'data-hue': item.hue }),
+    (node, item) => {
+      node.style.setProperty('--w', item.share.toFixed(4));
+      tip(node, formatDuration(item.seconds, t), `${nameOf(item)} · ${percent(item.share)}${detailOf(item) ? ` (${detailOf(item)})` : ''}`);
+    });
+  st.split.setAttribute('aria-label', what.map(item => `${nameOf(item)}: ${percent(item.share)}`).join(', '));
+  keyed(win, st, st.legend, what, item => item.id,
+    item => el(doc, 'li', { 'data-hue': item.hue }, [el(doc, 'i', { 'aria-hidden': 'true' }), el(doc, 'span', { class: 'zero-stats-name' }), el(doc, 'span', { class: 'zero-stats-value' })]),
+    (node, item) => {
+      node.children[1].textContent = nameOf(item);
+      node.children[2].textContent = percent(item.share);
+      tip(node, formatDuration(item.seconds, t), detailOf(item) || nameOf(item));
+    });
+  st.whatBox.toggleAttribute('empty', !what.length);
 
-  // El medio año de un vistazo.
-  const weeks = calendar(data, today, WEEKS);
-  const dayFmt = new Intl.DateTimeFormat(locale(t), { weekday: 'long', day: 'numeric', month: 'long' }), monthFmt = new Intl.DateTimeFormat(locale(t), { month: 'short' });
-  let lastMonth = '';
-  st.heat.replaceChildren(...weeks.map(week => {
-    const first = week.find(Boolean), month = first?.day.slice(0, 7) ?? lastMonth, name = month !== lastMonth && first && Number(first.day.slice(8)) <= 7 ? monthFmt.format(dateOf(first.day)).replace('.', '') : '';
-    lastMonth = month;
-    return el(doc, 'span', { class: 'zero-heat-week', 'data-month': name }, week.map(cell => {
-      if (!cell) return el(doc, 'i', { class: 'zero-heat-none' });
-      const text = `${dayFmt.format(dateOf(cell.day))} · ${cell.seconds ? formatDuration(cell.seconds, t) : t('nada', 'nothing')}`;
-      return el(doc, 'i', { 'data-level': String(cell.level), 'data-label': text[0].toUpperCase() + text.slice(1) });
-    }));
-  }));
-  renderAchievements(win, st, data);
+  // Dónde: las cinco webs con más tiempo, con su icono y una barra del color de la luz.
+  const sites = sum.sites.slice(0, 5), most = sites[0]?.seconds || 1;
+  keyed(win, st, st.sites, sites, item => item.site,
+    item => {
+      const icon = el(doc, 'span', { class: 'zero-stats-icon', 'aria-hidden': 'true', 'data-site': item.site });
+      setIcon(win, icon, item.site);
+      return el(doc, 'li', {}, [icon, el(doc, 'span', { class: 'zero-stats-name' }, [item.site]), el(doc, 'span', { class: 'zero-stats-value' }), el(doc, 'i', { class: 'zero-stats-track', 'aria-hidden': 'true' }, [el(doc, 'b')])]);
+    },
+    (node, item) => {
+      node.children[2].textContent = formatDuration(item.seconds, t);
+      node.style.setProperty('--w', Math.max(0.02, item.seconds / most).toFixed(4));
+      node.setAttribute('aria-label', `${item.site}: ${formatDuration(item.seconds, t)}`);
+    });
+  st.whereBox.toggleAttribute('empty', !sites.length);
+
+  // Estudiando: lo que suman el pomodoro, el bloc y el rotulador, y la racha.
+  const racha = medidas(data, today).racha;
+  const studyRows = [
+    ['pomos', 'reloj', sum.counters.pomos, t('pomodoro', 'pomodoro'), t('pomodoros', 'pomodoros')],
+    ['notas', 'nota', sum.counters.notas, t('nota nueva', 'new note'), t('notas nuevas', 'new notes')],
+    ['subrayados', 'rotulador', sum.counters.subrayados, t('subrayado', 'highlight'), t('subrayados', 'highlights')],
+    ['citas', 'cita', sum.counters.citas, t('cita al bloc', 'quote kept'), t('citas al bloc', 'quotes kept')],
+    ...(racha >= 2 ? [['racha', 'llama', racha, t('día seguido', 'day in a row'), t('días seguidos', 'days in a row')]] : []),
+  ];
+  keyed(win, st, st.studyList, studyRows, row => row[0],
+    row => el(doc, 'li', { 'data-icono': row[1] }, [el(doc, 'i', { 'aria-hidden': 'true' }), el(doc, 'b', { class: 'zero-stats-swap' }), el(doc, 'span')]),
+    (node, [, , n, one, many]) => {
+      swap(win, st, node.children[1], nf.format(n));
+      node.children[2].textContent = n === 1 ? one : many;
+      node.toggleAttribute('zero', !n);
+      node.setAttribute('aria-label', plural(n, one, many));
+    });
+
+  // Los logros: una fila de medallas, siempre en el mismo orden; las conseguidas, de metal, y la siguiente, marcada.
+  const logros = estado(data, today), got = logros.filter(item => item.dia).length;
+  const next = logros.filter(item => !item.dia).sort((a, b) => b.parte - a.parte)[0];
+  st.achCount.textContent = t(`${got} de ${logros.length}`, `${got} of ${logros.length}`);
+  const dateFmt = new Intl.DateTimeFormat(locale(t), { day: 'numeric', month: 'long' });
+  keyed(win, st, st.achievements, logros, item => item.id,
+    item => el(doc, 'span', { class: 'zero-logro', role: 'listitem', tabindex: '0', 'data-icono': item.icono, 'data-grado': item.grado }, [el(doc, 'i', { 'aria-hidden': 'true' })]),
+    (node, item) => {
+      const amount = item.unidad === 'tiempo' ? `${formatDuration(item.lleva, t)} ${t('de', 'of')} ${formatDuration(item.meta, t)}` : `${nf.format(Math.floor(item.lleva))} ${t('de', 'of')} ${nf.format(item.meta)}`;
+      const when = item.dia ? t(`Conseguido el ${dateFmt.format(dateOf(item.dia))}`, `Unlocked on ${dateFmt.format(dateOf(item.dia))}`) : amount;
+      node.style.setProperty('--p', item.parte.toFixed(3));
+      node.toggleAttribute('hecho', !!item.dia);
+      node.toggleAttribute('next', item === next && item.parte > 0);
+      tip(node, t(item.es, item.en), `${t(item.porque, item.why)} · ${when}`);
+      node.setAttribute('aria-label', `${t(item.es, item.en)}. ${t(item.porque, item.why)}. ${when}`);
+    });
+
+  st.counts.textContent = `${plural(sum.searches, t('búsqueda', 'search'), t('búsquedas', 'searches'))} · ${plural(sum.pages, t('web abierta', 'page opened'), t('webs abiertas', 'pages opened'))}`;
+  st.fresh = false;
+}
+
+/** La pastilla de la elegida en «Hoy · 7 días · 30 días · Un año»: se desliza de una a otra. */
+function paintSpans(st) {
+  for (const button of st.spans.querySelectorAll('button')) {
+    const its = Number(button.dataset.span) === st.span;
+    button.toggleAttribute('on', its);
+    button.setAttribute('aria-checked', String(its));
+    if (its) { st.thumb.style.translate = `${button.offsetLeft}px 0`; st.thumb.style.width = `${button.offsetWidth}px`; }
+  }
+}
+
+/** De dónde brota la hoja: de su pastilla (el origen de la escala con todo el movimiento, y unos píxeles hacia ella con
+ *  el suave). Con el tamaño de la hoja sin escalar (offset*), no el de la animación. */
+function aim(win, st) {
+  const r = st.button.getBoundingClientRect(), s = st.sheet;
+  if (!r.width) return;
+  const bx = r.left + r.width / 2, by = r.top + r.height / 2;
+  s.style.setProperty('--zero-stats-origin', `${Math.round(bx - s.offsetLeft)}px ${Math.round(by - s.offsetTop)}px`);
+  const dx = bx - (s.offsetLeft + s.offsetWidth / 2), dy = by - (s.offsetTop + s.offsetHeight / 2), len = Math.hypot(dx, dy) || 1;
+  s.style.setProperty('--zero-stats-dx', `${(dx / len * 10).toFixed(1)}px`);
+  s.style.setProperty('--zero-stats-dy', `${(dy / len * 10).toFixed(1)}px`);
+}
+
+/** Las cifras y las barras entran escalonadas al abrir (o al cambiar de periodo); luego, sin esperas. */
+function settle(win, st, ms) {
+  win.clearTimeout(st.settling);
+  st.root.removeAttribute('settled');
+  st.settling = win.setTimeout(() => st.root.setAttribute('settled', ''), ms);
 }
 
 async function open(win, st) {
   await load();
-  st.panel.setAttribute('open', '');
+  if (st.root.hasAttribute('open')) return;
+  aim(win, st);
+  st.root.removeAttribute('changing');
+  // Antes de pintar: render lee medidas (la pastilla del periodo) y eso fija ya las transiciones de lo nuevo.
+  settle(win, st, 1600);
+  st.root.setAttribute('open', '');
   st.button.setAttribute('aria-expanded', 'true');
   win.document.documentElement.setAttribute('zero-stats-open', '');
+  st.fresh = true;
+  st.thumb.setAttribute('still', '');
   render(win, st);
-  st.scroll.scrollTop = 0;
-  st.close.focus({ focusVisible: false });
+  win.requestAnimationFrame(() => win.requestAnimationFrame(() => st.thumb.removeAttribute('still')));
+  st.body.scrollTop = 0;
+  st.sheet.focus({ focusVisible: false });
 }
 
 function close(win, st) {
-  if (!st.panel.hasAttribute('open')) return;
-  st.panel.removeAttribute('open');
+  if (!st.root.hasAttribute('open')) return;
+  aim(win, st);
+  st.root.removeAttribute('open');
   st.button.setAttribute('aria-expanded', 'false');
   win.document.documentElement.removeAttribute('zero-stats-open');
-  st.tip.removeAttribute('open');
+  showTip(win, st, null);
 }
 
-/** El valor de lo que está bajo el ratón (o con el foco), en una etiqueta que lo sigue. */
-function tipOver(win, st, node) {
-  const label = node?.dataset?.label;
-  if (!label) { st.tip.removeAttribute('open'); return; }
-  st.tip.textContent = label;
-  st.tip.setAttribute('open', '');
-  const r = (node.querySelector('i') ?? node).getBoundingClientRect(), w = st.tip.offsetWidth;
+/** El valor de lo que está bajo el ratón (o con el foco), en una etiqueta de cristal encima. */
+function showTip(win, st, node) {
+  if (!node?.dataset?.tip) { st.tip.removeAttribute('open'); return; }
+  // Ya a la vista, se desliza de una columna a otra; si no, aparece donde toca (sin venir de la última).
+  st.tip.toggleAttribute('glide', st.tip.hasAttribute('open'));
+  st.tipValue.textContent = node.dataset.tip;
+  st.tipLabel.textContent = node.dataset.tipLabel ?? '';
+  const target = node.querySelector('.zero-stats-bar') ?? node;
+  const r = target.getBoundingClientRect(), w = st.tip.offsetWidth, h = st.tip.offsetHeight;
+  const top = (node.classList.contains('zero-stats-day') && r.height < 4) ? node.getBoundingClientRect().bottom - 30 : r.top;
   st.tip.style.left = `${Math.round(Math.max(8, Math.min(win.innerWidth - w - 8, r.left + r.width / 2 - w / 2)))}px`;
-  st.tip.style.top = `${Math.round(r.top - st.tip.offsetHeight - 8)}px`;
+  st.tip.style.top = `${Math.round(Math.max(8, top - h - 10))}px`;
+  st.tip.setAttribute('open', '');
 }
 
 export function attach(win, ctx) {
@@ -349,7 +483,7 @@ export function attach(win, ctx) {
   const dock = doc.getElementById('zero-dock');
   if (!dock || !host?.prefs) return;
   const t = host.t ?? (es => es);
-  const st = { host, t, cleanups: [], span: 1, island: ctx.island };
+  const st = { host, t, cleanups: [], span: 7, island: ctx.island, fresh: true };
   try { const saved = Number(host.prefs.getStringPref(prefName(host.prefix, SPAN_PREF), '7')); st.span = SPANS.includes(saved) ? saved : 7; } catch { /* de serie */ }
   state.set(win, st);
   const listen = (target, type, fn, options) => { target.addEventListener(type, fn, options); st.cleanups.push(() => target.removeEventListener(type, fn, options)); };
@@ -366,68 +500,77 @@ export function attach(win, ctx) {
   const after = doc.getElementById('zero-shortcuts');
   if (after?.parentNode === dock) after.after(st.pill); else dock.append(st.pill);
 
+  st.thumb = el(doc, 'span', { class: 'zero-stats-thumb', 'aria-hidden': 'true' });
   st.spans = el(doc, 'span', { class: 'zero-stats-spans', role: 'radiogroup', 'aria-label': t('Cuánto tiempo', 'How long') },
-    [[1, t('Hoy', 'Today')], [7, t('7 días', '7 days')], [30, t('30 días', '30 days')], [365, t('Un año', 'One year')]].map(([span, label]) =>
-      el(doc, 'button', { type: 'button', role: 'radio', 'data-span': String(span) }, [label])));
-  const figure = (label, node) => el(doc, 'div', { class: 'zero-stats-figure' }, [node, el(doc, 'small', {}, [label])]);
-  const card = (cls, heading, kids, extra = []) => el(doc, 'section', { class: `zero-stats-card ${cls}` }, [el(doc, 'div', { class: 'zero-stats-head' }, [heading, ...extra]), ...kids]);
-  const h5 = text => el(doc, 'h5', {}, text ? [text] : []);
-  for (const key of ['time', 'study', 'pomos', 'notesCount', 'marks', 'searches', 'pages']) st[key] = el(doc, 'b');
-  st.delta = el(doc, 'span', { class: 'zero-stats-delta' });
-  st.streak = el(doc, 'span', { class: 'zero-stats-streak', hidden: 'true' });
-  st.chartTitle = h5();
-  st.axisTop = el(doc, 'small'); st.axisMid = el(doc, 'small');
-  st.days = el(doc, 'div', { class: 'zero-stats-days', role: 'list', 'aria-label': t('Tiempo', 'Time') });
-  st.dayTip = el(doc, 'small', { class: 'zero-stats-daytip' });
-  st.sites = el(doc, 'div', { class: 'zero-stats-list', role: 'list', 'aria-label': t('Dónde pasas más tiempo', 'Where your time goes') });
-  st.sitesEmpty = el(doc, 'p', { class: 'zero-stats-empty' }, [t('Aún no hay nada contado. Navega un poco y vuelve.', 'Nothing counted yet. Browse a little and come back.')]);
-  st.cats = el(doc, 'div', { class: 'zero-stats-list', role: 'list', 'aria-label': t('En qué', 'On what') });
-  st.catsEmpty = el(doc, 'p', { class: 'zero-stats-empty' }, ['—']);
-  st.heat = el(doc, 'div', { class: 'zero-heat', role: 'img', 'aria-label': t('Los últimos seis meses, día a día', 'The last six months, day by day') });
-  st.achCount = el(doc, 'small', { class: 'zero-stats-count' });
+    [st.thumb, ...[[1, t('Hoy', 'Today')], [7, t('7 días', '7 days')], [30, t('30 días', '30 days')], [365, t('Un año', 'One year')]].map(([span, label]) =>
+      el(doc, 'button', { type: 'button', role: 'radio', 'data-span': String(span) }, [label]))]);
+  const swapBox = (cls = '') => el(doc, 'span', { class: `zero-stats-swap ${cls}`.trim() });
+  const key = hue => el(doc, 'i', { class: 'zero-stats-key', 'data-hue': hue, 'aria-hidden': 'true' });
+  st.total = swapBox('zero-stats-total');
+  st.totalWhat = el(doc, 'span', { class: 'zero-stats-what' });
+  st.study = swapBox('zero-stats-studytime');
+  st.delta = swapBox('zero-stats-delta');
+  st.grid = el(doc, 'div', { class: 'zero-stats-grid', 'aria-hidden': 'true' });
+  st.cols = el(doc, 'div', { class: 'zero-stats-cols', role: 'list', 'aria-label': t('Tiempo en la web', 'Time online') });
+  st.split = el(doc, 'div', { class: 'zero-stats-split', role: 'img' });
+  st.legend = el(doc, 'ul', { class: 'zero-stats-legend' });
+  st.sites = el(doc, 'ul', { class: 'zero-stats-sites' });
+  st.studyList = el(doc, 'ul', { class: 'zero-stats-studylist' });
+  st.achCount = el(doc, 'small');
   st.achievements = el(doc, 'div', { class: 'zero-logros', role: 'list', 'aria-label': t('Logros', 'Achievements') });
+  st.counts = el(doc, 'small', { class: 'zero-stats-counts' });
   st.toggle = el(doc, 'button', { type: 'button', class: 'zero-stats-action' });
   st.clear = el(doc, 'button', { type: 'button', class: 'zero-stats-action' }, [t('Borrar', 'Clear')]);
   st.close = el(doc, 'button', { type: 'button', class: 'zero-stats-close', title: t('Cerrar (Esc)', 'Close (Esc)'), 'aria-label': t('Cerrar', 'Close') });
-  st.tip = el(doc, 'div', { id: 'zero-stats-tip', role: 'tooltip' });
-  st.scroll = el(doc, 'div', { class: 'zero-stats-scroll' }, [el(doc, 'div', { class: 'zero-stats-page' }, [
-    el(doc, 'header', {}, [el(doc, 'h4', {}, [title]), st.spans]),
-    el(doc, 'div', { class: 'zero-stats-hero' }, [
-      el(doc, 'div', { class: 'zero-stats-figure zero-stats-big' }, [st.time, el(doc, 'small', {}, [t('navegando', 'browsing')]), st.delta, st.streak]),
-      el(doc, 'div', { class: 'zero-stats-figures' }, [figure(t('en modo Estudio', 'in Study mode'), st.study), figure(t('pomodoros', 'pomodoros'), st.pomos), figure(t('notas nuevas', 'new notes'), st.notesCount),
-        figure(t('subrayados', 'highlights'), st.marks), figure(t('búsquedas', 'searches'), st.searches), figure(t('webs', 'pages'), st.pages)]),
+  const empty = text => el(doc, 'p', { class: 'zero-stats-empty' }, [text]);
+  st.whatBox = el(doc, 'section', { class: 'zero-stats-whatbox' }, [el(doc, 'h5', {}, [t('En qué', 'On what')]), st.split, st.legend, empty(t('Aún no hay nada contado.', 'Nothing counted yet.'))]);
+  st.whereBox = el(doc, 'section', { class: 'zero-stats-wherebox' }, [el(doc, 'h5', {}, [t('Dónde', 'Where')]), st.sites, empty(t('Navega un poco y vuelve.', 'Browse a little and come back.'))]);
+  st.body = el(doc, 'div', { class: 'zero-stats-body' }, [
+    el(doc, 'div', { class: 'zero-stats-lead' }, [
+      el(doc, 'p', { class: 'zero-stats-line' }, [key('time'), st.total, st.totalWhat]),
+      el(doc, 'p', { class: 'zero-stats-line zero-stats-line-study' }, [key('study'), st.study, el(doc, 'span', { class: 'zero-stats-what' }, [t('en modo Estudio', 'in Study mode')])]),
+      st.delta,
     ]),
-    card('zero-stats-chart', st.chartTitle, [el(doc, 'div', { class: 'zero-stats-plot' }, [el(doc, 'span', { class: 'zero-stats-grid', 'aria-hidden': 'true' }, [st.axisTop, st.axisMid]), st.days]), st.dayTip]),
-    el(doc, 'div', { class: 'zero-stats-two' }, [
-      card('', h5(t('Dónde pasas más tiempo', 'Where your time goes')), [st.sites, st.sitesEmpty]),
-      card('', h5(t('En qué', 'On what')), [st.cats, st.catsEmpty]),
+    el(doc, 'div', { class: 'zero-stats-chart' }, [st.grid, st.cols]),
+    el(doc, 'div', { class: 'zero-stats-three' }, [
+      st.whatBox, st.whereBox,
+      el(doc, 'section', { class: 'zero-stats-studybox' }, [el(doc, 'h5', {}, [t('Estudiando', 'Studying')]), st.studyList]),
     ]),
-    card('', h5(t('Los últimos seis meses', 'The last six months')), [st.heat], [el(doc, 'span', { class: 'zero-heat-key', 'aria-hidden': 'true' }, [t('menos', 'less'), ...[0, 1, 2, 3, 4].map(n => el(doc, 'i', { 'data-level': String(n) })), t('más', 'more')])]),
-    card('', h5(t('Logros', 'Achievements')), [st.achievements], [st.achCount]),
-    el(doc, 'footer', {}, [el(doc, 'small', {}, [t('Solo en este ordenador', 'Only on this computer')]), st.toggle, st.clear]),
-  ])]);
-  st.panel = el(doc, 'section', { id: 'zero-stats', role: 'dialog', 'aria-modal': 'true', 'aria-label': title }, [st.scroll, st.close]);
-  doc.body.append(st.panel, st.tip);
-  st.cleanups.push(() => { st.pill.remove(); st.panel.remove(); st.tip.remove(); doc.documentElement.removeAttribute('zero-stats-open'); });
-  const paintToggle = () => { st.toggle.textContent = enabled(host) ? t('Pausar', 'Pause') : t('Contar', 'Resume'); };
+    el(doc, 'section', { class: 'zero-stats-logrosbox' }, [el(doc, 'h5', {}, [t('Logros', 'Achievements'), st.achCount]), st.achievements]),
+    el(doc, 'footer', {}, [st.counts, el(doc, 'small', { class: 'zero-stats-local' }, [t('Solo en este ordenador', 'Only on this computer')]), st.toggle, st.clear]),
+  ]);
+  st.sheet = el(doc, 'div', { class: 'zero-stats-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'zero-stats-title', tabindex: '-1' }, [
+    el(doc, 'header', {}, [el(doc, 'h4', { id: 'zero-stats-title' }, [title]), st.spans, st.close]),
+    st.body,
+  ]);
+  st.root = el(doc, 'section', { id: 'zero-stats' }, [st.sheet]);
+  st.tipValue = el(doc, 'b');
+  st.tipLabel = el(doc, 'span');
+  st.tip = el(doc, 'div', { id: 'zero-stats-tip', role: 'tooltip' }, [st.tipValue, st.tipLabel]);
+  doc.body.append(st.root, st.tip);
+  st.cleanups.push(() => { st.pill.remove(); st.root.remove(); st.tip.remove(); doc.documentElement.removeAttribute('zero-stats-open'); });
+  const paintToggle = () => { st.toggle.textContent = enabled(host) ? t('Pausar', 'Pause') : t('Seguir contando', 'Resume'); };
   paintToggle();
 
-  st.button.addEventListener('click', () => { if (st.panel.hasAttribute('open')) close(win, st); else void open(win, st); });
-  st.close.addEventListener('click', () => { close(win, st); st.button.focus({ focusVisible: false }); });
+  const back = () => { close(win, st); st.button.focus({ focusVisible: false }); };
+  st.button.addEventListener('click', () => { if (st.root.hasAttribute('open')) close(win, st); else void open(win, st); });
+  st.close.addEventListener('click', back);
+  // Un clic fuera de la hoja (en el velo) la cierra.
+  st.root.addEventListener('mousedown', event => { if (event.target === st.root && event.button === 0) back(); });
   st.spans.addEventListener('click', event => {
     const span = Number(event.target.closest('[data-span]')?.dataset.span);
-    if (!span) return;
+    if (!span || span === st.span) return;
     st.span = span;
     try { host.prefs.setStringPref(prefName(host.prefix, SPAN_PREF), String(span)); } catch { /* sin ajustes */ }
+    st.root.setAttribute('changing', '');
+    settle(win, st, 1100);
     render(win, st);
   });
-  for (const node of [st.days, st.heat]) {
-    node.addEventListener('mouseover', event => tipOver(win, st, event.target.closest('[data-label]')));
-    node.addEventListener('mouseleave', () => tipOver(win, st, null));
-    node.addEventListener('focusin', event => tipOver(win, st, event.target.closest('[data-label]')));
-    node.addEventListener('focusout', () => tipOver(win, st, null));
-  }
-  st.scroll.addEventListener('scroll', () => tipOver(win, st, null), { passive: true });
+  st.sheet.addEventListener('mouseover', event => showTip(win, st, event.target.closest?.('[data-tip]')));
+  st.sheet.addEventListener('mouseleave', () => showTip(win, st, null));
+  st.sheet.addEventListener('focusin', event => showTip(win, st, event.target.closest?.('[data-tip]')));
+  st.sheet.addEventListener('focusout', () => showTip(win, st, null));
+  st.body.addEventListener('scroll', () => showTip(win, st, null), { passive: true });
   st.toggle.addEventListener('click', () => { try { host.prefs.setBoolPref(prefName(host.prefix, PREF), !enabled(host)); } catch { /* sin ajustes */ } });
   st.clear.addEventListener('click', () => {
     // Dos pasos: el primer clic pregunta.
@@ -437,15 +580,15 @@ export function attach(win, ctx) {
   });
   // Con el panel abierto, como mucho una vuelta cada dos segundos: se cuenta cada poco y no tiene que parpadear.
   const refresh = () => {
-    if (!st.panel.hasAttribute('open') || st.refreshing) return;
-    st.refreshing = win.setTimeout(() => { st.refreshing = 0; if (!st.panel.querySelector('.zero-stats-day:hover, .zero-heat i:hover')) render(win, st); }, 2000);
+    if (!st.root.hasAttribute('open') || st.refreshing) return;
+    st.refreshing = win.setTimeout(() => { st.refreshing = 0; if (!st.sheet.querySelector('[data-tip]:hover')) render(win, st); }, 2000);
   };
   tracker.listeners.add(refresh);
-  st.cleanups.push(() => { tracker.listeners.delete(refresh); win.clearTimeout(st.refreshing); });
+  st.cleanups.push(() => { tracker.listeners.delete(refresh); win.clearTimeout(st.refreshing); win.clearTimeout(st.settling); });
   const observer = { observe: () => { paintToggle(); render(win, st); } };
   host.prefs.addObserver(prefName(host.prefix, PREF), observer);
   st.cleanups.push(() => host.prefs.removeObserver(prefName(host.prefix, PREF), observer));
-  listen(win, 'keydown', event => { if (event.key === 'Escape' && st.panel.hasAttribute('open')) { event.preventDefault(); close(win, st); st.button.focus({ focusVisible: false }); } }, true);
+  listen(win, 'keydown', event => { if (event.key === 'Escape' && st.root.hasAttribute('open')) { event.preventDefault(); event.stopPropagation(); back(); } }, true);
   // Ir a otra pestaña, o pedir una nueva, cierra el panel: no tapa lo que se acaba de pedir.
   listen(win.gBrowser.tabContainer, 'TabSelect', () => close(win, st));
 
