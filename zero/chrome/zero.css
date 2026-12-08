@@ -942,8 +942,8 @@
 #zero-shortcuts .zero-shortcut-add .zero-fav { background: rgba(255, 255, 255, .14); color: #fff; font-size: 14px; font-weight: 500; box-shadow: var(--zero-glass-button); }
 #zero-shortcuts .zero-shortcut-add:hover .zero-fav { background: rgba(255, 255, 255, .24); }
 #zero-shortcuts[dropping] { box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .8), 0 10px 30px rgba(0, 0, 0, .18); }
-/* La música: su botón (en su pastilla, encima de la de los accesos directos), la lista de servicios, el panel
-   con el reproductor y el minipanel flotante, todo de cristal ahumado (se lee sobre cualquier fondo). */
+/* La música: su botón (en su pastilla, encima de la de los accesos directos), la lista de servicios y el panel
+   con el reproductor, de cristal ahumado (se lee sobre cualquier fondo). El minirreproductor, en su sección (abajo). */
 #zero-dock > #zero-music-pill { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px; }
 #zero-music-pill .zero-music .zero-fav { background: rgba(255, 255, 255, .14); box-shadow: var(--zero-glass-button); transition: transform 200ms var(--zero-calm), background-color var(--zero-t-fade) var(--zero-soft); }
 #zero-music-pill .zero-music:hover .zero-fav { transform: scale(1.12); background-color: rgba(255, 255, 255, .24); }
@@ -952,7 +952,7 @@
   mask: url("chrome://global/skin/media/audio.svg") center / contain no-repeat;
 }
 #zero-music-pill .zero-music[on] .zero-fav { background: #e8743b; }
-:is(#zero-music-services, #zero-music, #zero-mini) {
+:is(#zero-music-services, #zero-music) {
   position: fixed; z-index: 9; color: #fff; font: 500 13px system-ui, sans-serif;
   background: rgba(24, 24, 28, .74);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 0 18px rgba(255, 255, 255, .06), 0 20px 50px rgba(0, 0, 0, .35);
@@ -960,9 +960,9 @@
   transition: opacity var(--zero-t-fade) var(--zero-soft), scale var(--zero-t-morph) var(--zero-calm), visibility 0s linear var(--zero-t-fade);
   -moz-window-dragging: no-drag;
 }
-:is(#zero-music-services, #zero-music, #zero-mini)[open] { opacity: 1; scale: 1; pointer-events: auto; visibility: visible; transition-delay: 0s; }
+:is(#zero-music-services, #zero-music)[open] { opacity: 1; scale: 1; pointer-events: auto; visibility: visible; transition-delay: 0s; }
 #zero-music-services { min-width: 180px; padding: 6px; border-radius: 16px; display: flex; flex-direction: column; gap: 2px; transform-origin: left top; }
-#zero-music-services > button, #zero-music header > button, #zero-mini > button {
+#zero-music-services > button, #zero-music header > button {
   appearance: none; margin: 0; border: none; background: transparent; color: inherit; font: inherit; cursor: pointer;
   transition: background-color 200ms var(--zero-soft);
 }
@@ -972,8 +972,8 @@
 #zero-music header { flex: none; display: flex; align-items: center; gap: 4px; height: 40px; padding: 0 8px 0 16px; }
 #zero-music .zero-music-name { flex: 1; font-weight: 600; }
 #zero-music header > button { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; }
-#zero-music header > button:hover, #zero-mini > button:hover { background-color: rgba(255, 255, 255, .14); }
-#zero-music header > button::before, #zero-mini > button::before {
+#zero-music header > button:hover { background-color: rgba(255, 255, 255, .14); }
+#zero-music header > button::before {
   content: ""; width: 14px; height: 14px; background-color: currentColor; mask: var(--zero-icon) center / contain no-repeat;
 }
 #zero-music .zero-music-minimize { --zero-icon: url("chrome://global/skin/icons/arrow-down.svg"); }
@@ -1000,23 +1000,7 @@
 }
 #zero-music :is(.zero-music-edge:hover, .zero-music-edge:active)::after, #zero-music[resizing] .zero-music-edge::after { opacity: .45; }
 #zero-music[resizing] { cursor: ew-resize; user-select: none; }
-/* El minipanel: se arrastra desde su portada y su título; encima de todo. */
-#zero-mini { z-index: 10; display: flex; align-items: center; gap: 2px; height: 56px; padding: 0 8px; border-radius: 28px; }
-#zero-mini .zero-mini-grip { display: flex; align-items: center; gap: 10px; min-width: 0; width: 150px; height: 100%; padding-inline-start: 2px; cursor: grab; }
-#zero-mini[dragging] .zero-mini-grip { cursor: grabbing; }
-#zero-mini .zero-mini-art { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; }
-#zero-mini .zero-mini-text { display: flex; flex-direction: column; min-width: 0; }
-#zero-mini :is(.zero-mini-title, .zero-mini-artist) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#zero-mini .zero-mini-title { font-weight: 600; }
-#zero-mini .zero-mini-artist { font-size: 11.5px; opacity: .7; }
-#zero-mini > button { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; }
-#zero-mini .zero-mini-prev { --zero-icon: url("chrome://global/skin/media/skip-backward.svg"); }
-#zero-mini .zero-mini-play { --zero-icon: url("chrome://global/skin/media/play-fill.svg"); }
-#zero-mini[playing] .zero-mini-play { --zero-icon: url("chrome://global/skin/media/pause-fill.svg"); }
-#zero-mini .zero-mini-next { --zero-icon: url("chrome://global/skin/media/skip-forward.svg"); }
-#zero-mini .zero-mini-open { --zero-icon: url("chrome://global/skin/icons/arrow-up.svg"); }
-#zero-mini .zero-mini-close { --zero-icon: url("chrome://global/skin/icons/close.svg"); }
-:root[zero-motion="off"] :is(#zero-music-services, #zero-music, #zero-mini) { transition-duration: 1ms; }
+:root[zero-motion="off"] :is(#zero-music-services, #zero-music) { transition-duration: 1ms; }
 
 #zero-rail [hidden] { display: none !important; }
 #zero-rail .zero-sep { flex: none; height: 1px; margin: 3px 6px; background: rgba(255, 255, 255, .3); transition: background-color var(--zero-t-ink) var(--zero-soft); }
@@ -2102,15 +2086,14 @@
 :root[zero][zero-variant="sobrio"] #zero-music-pill :is(.zero-music, .zero-sound-button) .zero-fav { background: transparent; box-shadow: none; }
 :root[zero][zero-variant="sobrio"] #zero-music-pill :is(.zero-music, .zero-sound-button):is(:hover, [on], [aria-expanded="true"]) .zero-fav { background: var(--zero-piece-hover); transform: none; }
 :root[zero][zero-variant="sobrio"] #zero-music-pill .zero-music[on] .zero-fav { box-shadow: inset 0 0 0 1px rgba(232, 116, 59, .9); }
-/* La lista de servicios, el reproductor y el minipanel: la hoja de Sobrio (ahumada; clara sobre la niebla). */
-:root[zero][zero-variant="sobrio"] :is(#zero-music-services, #zero-music, #zero-mini) {
+/* La lista de servicios y el reproductor: la hoja de Sobrio (ahumada; clara sobre la niebla). */
+:root[zero][zero-variant="sobrio"] :is(#zero-music-services, #zero-music) {
   color: var(--zero-piece-text); background: var(--zero-sheet);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 24px 60px rgba(0, 0, 0, .38), 0 0 0 .5px rgba(0, 0, 0, .45);
 }
-:root[zero][zero-variant="sobrio"][zero-frame-ink] :is(#zero-music-services, #zero-music, #zero-mini) { box-shadow: inset 0 1px 0 #fff, 0 24px 60px rgba(18, 22, 28, .16), 0 0 0 .5px rgba(18, 22, 28, .12); }
-:root[zero][zero-variant="sobrio"] :is(#zero-music-services > button, #zero-music header > button, #zero-mini > button):hover { background-color: var(--zero-piece-hover); }
+:root[zero][zero-variant="sobrio"][zero-frame-ink] :is(#zero-music-services, #zero-music) { box-shadow: inset 0 1px 0 #fff, 0 24px 60px rgba(18, 22, 28, .16), 0 0 0 .5px rgba(18, 22, 28, .12); }
+:root[zero][zero-variant="sobrio"] :is(#zero-music-services > button, #zero-music header > button):hover { background-color: var(--zero-piece-hover); }
 :root[zero][zero-variant="sobrio"] #zero-music :is(.zero-music-player, .zero-music-drm) { border-top-color: rgba(127, 127, 127, .18); }
-:root[zero][zero-variant="sobrio"] #zero-mini .zero-mini-art { box-shadow: 0 0 0 .5px rgba(127, 127, 127, .3); }
 
 /* En el panel de sonido, la música con lo que suena: su carátula, el título y el artista, pausa/seguir y abrirla. */
 #zero-sound .zero-sound-note { overflow: hidden; }
@@ -2118,6 +2101,177 @@
 #zero-sound .zero-sound-note:has(img:not([hidden]))::before { display: none; }
 #zero-sound .zero-sound-music b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #zero-sound .zero-sound-music .zero-sound-play[hidden] { display: none; }
+
+/* ---------------------------------------------------------------- el minirreproductor (zero-music, Risco 08-12) */
+
+/* Risco (08-12): «molaría que quedara como una bola, con la imagen de la canción que está sonando por encima, y que
+   cuando pusieras el ratón por encima recuperase la opacidad, y que saliera la cápsula» y «que aparecieran bien los
+   botones» (la cápsula era translúcida y el texto de la web se leía entre el título y la pausa; anterior y siguiente
+   no se veían: sus iconos no existen en este Gecko).
+   En reposo, una bola de 48 px con la portada, algo transparente, y un aro fino con lo que lleva la canción (con todo
+   el movimiento, además, la portada gira muy despacio, como un vinilo). Con el ratón encima (zero-music pone [wide],
+   con un respiro para que rozarla no la abra ni la cierre) se vuelve opaca y crece en cápsula desde la bola hacia el
+   lado con sitio ([side]): la bola no se mueve, la cápsula sale de ella. La cápsula es densa (la web de debajo no se
+   lee) y sus botones se ven: la pausa rellena, anterior y siguiente, y abrir y cerrar más callados tras una raya.
+   Todo va en una fila del ancho de la cápsula pegada al lado de la bola: crecer solo destapa, sin recolocar el texto
+   en cada fotograma. Los colores salen de la hoja de cada modo (--zero-sheet, --zero-piece-*): Claro, Oscuro y la luz.
+   La hoja es opaca (254/255, como .browserContainer arriba): el desenfoque de CSS no ve la web (la pinta otro proceso,
+   ver zero-glass), y con un 94 % de hoja un texto negro sobre blanco se seguía leyendo debajo. Un brillo arriba le
+   da cuerpo de cristal. */
+#zero-mini {
+  --zero-mini-ball: 48px;
+  --zero-mini-wide: 364px;
+  --zero-mini-bg: rgb(from var(--zero-sheet) r g b / .996);
+  --zero-mini-solid: rgb(from var(--zero-sheet) r g b);
+  --zero-mini-text: var(--zero-piece-text);
+  --zero-mini-quiet: var(--zero-piece-quiet);
+  --zero-mini-hover: rgb(from var(--zero-mini-text) r g b / .11);   /* al pasar: algo más que el de las hojas, que se vea */
+  --zero-mini-accent: #e8743b;          /* el naranja de la música (su botón encendido) */
+  --zero-mini-rest: .78;                /* la bola en reposo deja ver la web, pero se distingue */
+  --zero-mini-from: .55;                /* de qué tamaño sale y al que se va */
+  --zero-mini-shadow: 0 0 0 .5px rgba(0, 0, 0, .45), 0 1px 2px rgba(0, 0, 0, .28), 0 10px 28px rgba(0, 0, 0, .3), inset 0 1px 0 rgba(255, 255, 255, .07);
+  --zero-mini-lift: 0 0 0 .5px rgba(0, 0, 0, .45), 0 2px 4px rgba(0, 0, 0, .3), 0 18px 40px rgba(0, 0, 0, .38), inset 0 1px 0 rgba(255, 255, 255, .07);
+  position: fixed; z-index: 10; box-sizing: border-box;
+  width: var(--zero-mini-ball); height: var(--zero-mini-ball); border-radius: calc(var(--zero-mini-ball) / 2); overflow: clip;
+  color: var(--zero-mini-text); font: 500 13px system-ui, sans-serif; user-select: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .06), rgba(255, 255, 255, 0) 55%), var(--zero-mini-bg);
+  box-shadow: var(--zero-mini-shadow);
+  transform-origin: calc(var(--zero-mini-ball) / 2) 50%;
+  opacity: 0; scale: var(--zero-mini-from); visibility: hidden; pointer-events: none;
+  /* Al irse (cerrar o volver al reproductor): se funde mientras se recoge hacia la bola y se encoge, todo a la vez. */
+  transition-property: opacity, scale, visibility, width, box-shadow;
+  transition-duration: calc(var(--zero-t-fade) * 1.3), var(--zero-t-morph), 0s, var(--zero-t-morph), var(--zero-t-fade);
+  transition-timing-function: var(--zero-soft), var(--zero-calm), linear, var(--zero-calm), var(--zero-soft);
+  transition-delay: 0s, 0s, calc(var(--zero-t-fade) * 1.3), 0s, 0s;
+  -moz-window-dragging: no-drag;
+}
+/* Con el movimiento suave, sale y se va casi de su tamaño (sin zoom). */
+:root[zero-motion="soft"] #zero-mini { --zero-mini-from: .86; }
+#zero-mini[side="left"] { transform-origin: calc(100% - var(--zero-mini-ball) / 2) 50%; }
+/* Al minimizar el reproductor, la bola aparece: un fundido y su forma; al volver de cápsula, se aclara con calma. */
+#zero-mini[open] {
+  opacity: var(--zero-mini-rest); scale: 1; visibility: visible; pointer-events: auto;
+  transition-duration: calc(var(--zero-t-fade) * 1.5), var(--zero-t-morph), 0s, var(--zero-t-morph), var(--zero-t-fade);
+  transition-delay: 0s, 0s, 0s, var(--zero-wait), 0s;
+}
+#zero-mini[open]:is([wide], [dragging]) { opacity: 1; }
+/* La cápsula: crece enseguida y se vuelve opaca antes de destapar nada (lo de dentro espera a que empiece la forma,
+   --zero-enter; la web de debajo no llega a leerse a través). */
+#zero-mini[open][wide] {
+  width: var(--zero-mini-wide);
+  transition-duration: calc(var(--zero-t-fade) * .6), var(--zero-t-morph), 0s, var(--zero-t-morph), var(--zero-t-fade);
+  transition-delay: 0s;
+}
+/* Mientras se lleva, la bola se levanta un poco (una sombra más honda). */
+#zero-mini[dragging] { box-shadow: var(--zero-mini-lift); cursor: grabbing; }
+
+#zero-mini .zero-mini-row {
+  position: absolute; top: 0; left: 0; box-sizing: border-box; width: var(--zero-mini-wide); height: var(--zero-mini-ball);
+  display: flex; align-items: center; gap: 2px; padding-inline-end: 8px;
+}
+#zero-mini .zero-mini-grip { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 10px; margin-inline-end: 4px; cursor: grab; }
+#zero-mini[dragging] .zero-mini-grip { cursor: grabbing; }
+/* Creciendo a la izquierda, en espejo: la bola al final y, desde ella, el título, anterior, pausa, siguiente, abrir y
+   cerrar (anterior y siguiente no se invierten). */
+#zero-mini[side="left"] .zero-mini-row { left: auto; right: 0; padding-inline: 8px 0; }
+#zero-mini[side="left"] .zero-mini-grip { order: 9; flex-direction: row-reverse; margin-inline: 4px 0; }
+#zero-mini[side="left"] .zero-mini-close { order: 1; }
+#zero-mini[side="left"] .zero-mini-open { order: 2; }
+#zero-mini[side="left"] .zero-mini-sep { order: 3; }
+#zero-mini[side="left"] :is(.zero-mini-prev, .zero-mini-play, .zero-mini-next) { order: 4; }
+
+/* La bola: la portada (38 px) y su aro. */
+#zero-mini .zero-mini-disc { position: relative; flex: none; width: var(--zero-mini-ball); height: var(--zero-mini-ball); display: grid; place-items: center; }
+#zero-mini .zero-mini-art {
+  grid-area: 1 / 1; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; pointer-events: none;
+  box-shadow: 0 0 0 .5px rgba(127, 127, 127, .35);
+}
+#zero-mini .zero-mini-art[hidden] { display: none; }
+/* Sin portada, una nota. */
+#zero-mini .zero-mini-disc[bare]::before { content: ""; grid-area: 1 / 1; width: 38px; height: 38px; border-radius: 50%; background: var(--zero-mini-hover); }
+#zero-mini .zero-mini-disc[bare]::after {
+  content: ""; grid-area: 1 / 1; width: 16px; height: 16px; background-color: currentColor; opacity: .85;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.5 1.6v8.9a2.2 2.2 0 1 1-1.5-2.08V4.6L6.6 5.75v6.25a2.2 2.2 0 1 1-1.5-2.08V3.1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* Con todo el movimiento, la portada gira muy despacio mientras suena, como un vinilo (en pausa se queda quieta); con
+   el suave, no gira: lo dice el aro. */
+@keyframes zero-mini-vinyl { to { rotate: 1turn; } }
+:root[zero-motion="full"] #zero-mini[open] .zero-mini-art { animation: zero-mini-vinyl 36s linear infinite paused; }
+:root[zero-motion="full"] #zero-mini[open][playing] .zero-mini-art { animation-play-state: running; }
+/* El aro: lo que lleva la canción, en el naranja de la música mientras suena (en pausa, callado). Si no se sabe cuánto
+   dura, el aro entero y suave mientras suena. Empieza arriba y va en el sentido del reloj. */
+#zero-mini .zero-mini-ring { position: absolute; inset: 0; width: 100%; height: 100%; rotate: -90deg; overflow: visible; pointer-events: none; }
+#zero-mini .zero-mini-ring circle { fill: none; stroke-width: 2; }
+#zero-mini .zero-mini-track { stroke: rgb(from var(--zero-mini-text) r g b / .14); }
+#zero-mini .zero-mini-arc {
+  stroke: var(--zero-mini-quiet); stroke-linecap: round; stroke-dasharray: 100 100; stroke-dashoffset: 0; opacity: 0;
+  transition: stroke var(--zero-t-fade) var(--zero-soft), opacity var(--zero-t-fade) var(--zero-soft), stroke-dashoffset var(--zero-t-morph) var(--zero-calm);
+}
+#zero-mini[playing] .zero-mini-arc { stroke: var(--zero-mini-accent); opacity: .5; }
+#zero-mini[timed] .zero-mini-arc { opacity: 1; }
+
+/* Lo que destapa la cápsula entra justo detrás de la forma, desde la bola (unos píxeles), los botones uno tras otro;
+   al recogerse se va antes que ella. */
+#zero-mini :is(.zero-mini-text, .zero-mini-sep, .zero-mini-row > button) {
+  opacity: 0; translate: calc(var(--zero-rise) * -1) 0;
+  transition: opacity 160ms var(--zero-soft), translate var(--zero-t-morph) var(--zero-calm),
+              background-color 180ms var(--zero-soft), color 180ms var(--zero-soft), scale 240ms var(--zero-calm);
+}
+#zero-mini[side="left"] :is(.zero-mini-text, .zero-mini-sep, .zero-mini-row > button) { translate: var(--zero-rise) 0; }
+#zero-mini[wide] :is(.zero-mini-text, .zero-mini-sep, .zero-mini-row > button) {
+  opacity: 1; translate: 0 0;
+  transition-duration: var(--zero-t-fade), var(--zero-t-morph), 180ms, 180ms, 240ms;
+  transition-delay: calc(var(--zero-enter) + var(--zero-mini-i, 0) * 28ms), calc(var(--zero-enter) + var(--zero-mini-i, 0) * 28ms), 0s, 0s, 0s;
+}
+#zero-mini .zero-mini-prev { --zero-mini-i: 1; }
+#zero-mini .zero-mini-play { --zero-mini-i: 2; }
+#zero-mini .zero-mini-next { --zero-mini-i: 3; }
+#zero-mini .zero-mini-sep { --zero-mini-i: 4; }
+#zero-mini .zero-mini-open { --zero-mini-i: 4; }
+#zero-mini .zero-mini-close { --zero-mini-i: 5; }
+#zero-mini[side="left"] .zero-mini-prev { --zero-mini-i: 3; }
+#zero-mini[side="left"] .zero-mini-next { --zero-mini-i: 1; }
+
+#zero-mini .zero-mini-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+#zero-mini :is(.zero-mini-title, .zero-mini-artist) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#zero-mini .zero-mini-title { font-weight: 600; }
+#zero-mini .zero-mini-artist { font-size: 11.5px; color: var(--zero-mini-quiet); }
+#zero-mini .zero-mini-artist:empty { display: none; }
+
+/* Los botones: de 30 px, con su icono entero (dibujados aquí: los de anterior y siguiente no existen en Gecko) y, al
+   pasar, su fondo; al pulsar, un poco más pequeños. */
+#zero-mini .zero-mini-row > button {
+  appearance: none; flex: none; box-sizing: border-box; width: 30px; height: 30px; margin: 0; padding: 0; border: none; border-radius: 50%;
+  display: grid; place-items: center; background: transparent; color: var(--zero-mini-text); font: inherit; cursor: pointer;
+}
+#zero-mini .zero-mini-row > button::before { content: ""; width: 16px; height: 16px; background-color: currentColor; mask: var(--zero-icon) center / contain no-repeat; }
+#zero-mini .zero-mini-row > button:hover { background-color: var(--zero-mini-hover); }
+#zero-mini .zero-mini-row > button:active { scale: .9; }
+#zero-mini .zero-mini-row > button:focus-visible { outline: 2px solid var(--zero-mini-accent); outline-offset: 1px; }
+/* La pausa, la principal: rellena del color del texto, con el icono del de la cápsula. */
+#zero-mini .zero-mini-row > .zero-mini-play { width: 34px; height: 34px; margin-inline: 3px; background-color: var(--zero-mini-text); color: var(--zero-mini-solid); }
+#zero-mini .zero-mini-row > .zero-mini-play:hover { background-color: rgb(from var(--zero-mini-text) r g b / .86); scale: 1.06; }
+#zero-mini .zero-mini-row > .zero-mini-play:active { scale: .94; }
+#zero-mini .zero-mini-row > .zero-mini-play::before { width: 14px; height: 14px; }
+/* Abrir el reproductor y cerrar: más callados (se encienden al pasar), tras una raya fina. */
+#zero-mini .zero-mini-row > :is(.zero-mini-open, .zero-mini-close) { width: 28px; height: 28px; color: var(--zero-mini-quiet); }
+#zero-mini .zero-mini-row > :is(.zero-mini-open, .zero-mini-close):hover { color: var(--zero-mini-text); }
+#zero-mini .zero-mini-row > :is(.zero-mini-open, .zero-mini-close)::before { width: 14px; height: 14px; }
+#zero-mini .zero-mini-sep { flex: none; width: 1px; height: 18px; margin-inline: 4px; background: rgb(from var(--zero-mini-text) r g b / .18); }
+#zero-mini .zero-mini-prev { --zero-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M12.1 3.1c.6-.4 1.4 0 1.4.8v8.2c0 .8-.8 1.2-1.4.8L6 8.8c-.6-.4-.6-1.2 0-1.6z'/%3E%3Crect x='2.5' y='3' width='2.3' height='10' rx='1.15'/%3E%3C/svg%3E"); }
+#zero-mini .zero-mini-next { --zero-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.9 3.1c-.6-.4-1.4 0-1.4.8v8.2c0 .8.8 1.2 1.4.8L10 8.8c.6-.4.6-1.2 0-1.6z'/%3E%3Crect x='11.2' y='3' width='2.3' height='10' rx='1.15'/%3E%3C/svg%3E"); }
+#zero-mini .zero-mini-play { --zero-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.2 2.9c-.7-.4-1.5.1-1.5.9v8.4c0 .8.8 1.3 1.5.9l7.2-4.2c.7-.4.7-1.4 0-1.8z'/%3E%3C/svg%3E"); }
+#zero-mini[playing] .zero-mini-play { --zero-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='3.6' y='2.6' width='3.1' height='10.8' rx='1'/%3E%3Crect x='9.3' y='2.6' width='3.1' height='10.8' rx='1'/%3E%3C/svg%3E"); }
+#zero-mini .zero-mini-open { --zero-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 12.8V3.6M3.9 7.6 8 3.5l4.1 4.1'/%3E%3C/svg%3E"); }
+#zero-mini .zero-mini-close { --zero-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round'%3E%3Cpath d='M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6'/%3E%3C/svg%3E"); }
+
+/* Sobre el marco claro (Sobrio con la web clara detrás): la hoja clara, con una sombra suave. En la luz, más abajo. */
+:root[zero][zero-variant="sobrio"][zero-frame-ink]:not([zero-sol]) #zero-mini {
+  --zero-mini-accent: #d0602a;
+  --zero-mini-shadow: 0 0 0 .5px rgba(18, 22, 28, .14), 0 1px 2px rgba(18, 22, 28, .08), 0 10px 28px -4px rgba(18, 22, 28, .22), inset 0 1px 0 rgba(255, 255, 255, .9);
+  --zero-mini-lift: 0 0 0 .5px rgba(18, 22, 28, .14), 0 2px 4px rgba(18, 22, 28, .1), 0 18px 40px -6px rgba(18, 22, 28, .28), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+:root[zero-motion="off"] :is(#zero-mini, #zero-mini *) { transition-duration: 1ms !important; transition-delay: 0s !important; animation: none !important; }
 
 /* ---------------------------------------------------------------- tus estadísticas (zero-stats, Risco 9-11 y 23-11) */
 
@@ -2803,10 +2957,10 @@
 /* Experimental (Webs transparentes): las páginas sin fondo propio dejan ver el material. Las que tienen fondo lo
    conservan; Gecko solo deja transparentes los <browser> creados con browser.tabs.allow_transparent_browser. */
 :root[zero][zero-web-clear] .browserContainer { background-color: transparent !important; }
-/* Las hojas que salen de las piezas (la ficha de perfiles, la música y su minipanel, las sugerencias de la barra):
+/* Las hojas que salen de las piezas (la ficha de perfiles, la música, las sugerencias de la barra):
    la hoja de la luz en lugar del cristal ahumado fijo. De noche, sus reglas de serie (texto y campos en blanco) se leen
    sobre el grafito; de día, al amanecer y al atardecer, pasan a la tinta de la luz. */
-:root[zero][zero-sol] :is(#zero-profiles, #zero-music-services, #zero-music, #zero-mini) {
+:root[zero][zero-sol] :is(#zero-profiles, #zero-music-services, #zero-music) {
   background: var(--zero-sheet) !important;
   box-shadow: 0 0 0 .5px var(--zero-rim), 0 1px 2px rgb(from var(--sol-shadow) r g b / .08), 0 18px 44px -8px rgb(from var(--sol-shadow) r g b / .24) !important;
 }
@@ -2818,7 +2972,7 @@
    lisas sobre la ficha oscura (y el texto blanco no se veía). */
 #zero-profiles .zero-profile-detail { color: #fff !important; background: rgba(255, 255, 255, .08) !important; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12) !important; }
 #zero-profiles .zero-profile-detail:focus { background: rgba(255, 255, 255, .14) !important; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .48) !important; }
-:root[zero][zero-sol-scheme="light"] :is(#zero-profiles, #zero-music-services, #zero-music, #zero-mini) { color: var(--sol-text) !important; }
+:root[zero][zero-sol-scheme="light"] :is(#zero-profiles, #zero-music-services, #zero-music) { color: var(--sol-text) !important; }
 :root[zero][zero-sol-scheme="light"] #zero-profiles :is(.zero-profile-name, .zero-profile-detail) {
   color: var(--sol-text) !important; background: rgb(from var(--sol-text) r g b / .045) !important;
   box-shadow: inset 0 0 0 1px rgb(from var(--sol-line) r g b / .95) !important;
@@ -2846,8 +3000,15 @@
 :root[zero][zero-sol-scheme="light"] #zero-profiles .zero-profile-row > button[data-action="delete"]:disabled { background: rgb(from var(--sol-text) r g b / .03); }
 :root[zero][zero-sol-scheme="light"] #zero-profiles .zero-profile-row > button[data-action="create"] { background: var(--sol-text); color: var(--sol-raised); }
 :root[zero][zero-sol-scheme="light"] #zero-profiles .zero-profile-row > button[data-action="create"]:hover { background: rgb(from var(--sol-text) r g b / .86); }
-:root[zero][zero-sol-scheme="light"] :is(#zero-music-services > button, #zero-music header > button, #zero-mini > button):hover { background-color: rgb(from var(--sol-text) r g b / .07); }
+:root[zero][zero-sol-scheme="light"] :is(#zero-music-services > button, #zero-music header > button):hover { background-color: rgb(from var(--sol-text) r g b / .07); }
 :root[zero][zero-sol-scheme="light"] #zero-music :is(.zero-music-player, .zero-music-drm) { border-top-color: rgb(from var(--sol-line) r g b / .9); }
+/* El minirreproductor (su hoja, su texto y sus botones ya salen de la luz): de día, la sombra de la luz, su filo y un
+   naranja más hondo para el aro y el foco. */
+:root[zero][zero-sol-scheme="light"] #zero-mini {
+  --zero-mini-accent: #d0602a;
+  --zero-mini-shadow: 0 0 0 .5px var(--zero-rim), 0 1px 2px rgb(from var(--sol-shadow) r g b / .08), 0 12px 30px -6px rgb(from var(--sol-shadow) r g b / .26);
+  --zero-mini-lift: 0 0 0 .5px var(--zero-rim), 0 2px 4px rgb(from var(--sol-shadow) r g b / .1), 0 20px 44px -8px rgb(from var(--sol-shadow) r g b / .32);
+}
 /* Las sugerencias de la barra, en tinta de la luz (las variables con que las pinta Kitsune). */
 #main-window[zero][zero-sol-scheme="light"]:not([zero-empty]) #urlbar .urlbarView:popover-open {
   color: var(--sol-text) !important;

@@ -24,7 +24,9 @@ la ventana a Zero y la devuelve, con las mismas pestañas. Diseño completo en
     pestaña nueva;
   - `zero-shortcuts`: la pastilla de abajo, la del sonido (sin abrir pestañas);
   - `zero-music`: el reproductor de música (Spotify, SoundCloud…), con el ancho que pide cada web y
-    estirable desde su borde (el cálculo, puro, en `zero-music-fit.mjs`), y su minipanel flotante;
+    estirable desde su borde (el cálculo, puro, en `zero-music-fit.mjs`), y su minirreproductor flotante: una
+    bola con la portada y el aro de lo que lleva la canción que, con el ratón encima, crece en cápsula con sus
+    botones (dónde va, hacia dónde crece y el aro, puros, en `zero-music-mini.mjs`);
   - `zero-audio`: el panel de sonido (lo que suena en cada pestaña, silenciar y el volumen de Kitsune,
     que multiplica el de cada audio y vídeo; lo aplica su actor, `zero-audio-child.sys.mjs`);
   - `zero-mark`: los ajustes (la última pastilla de la columna);
@@ -47,7 +49,7 @@ la ventana a Zero y la devuelve, con las mismas pestañas. Diseño completo en
     con los ajustes de Gecko y añade «Luz y material» a los ajustes. Ver `docs/zero/luz.md`.
   Y dos pequeños que usan el raíl y la isla: `zero-who`, de qué usuario (contenedor) es una pestaña, y
   `zero-icon`, si un favicon es claro sobre transparente (para darle un fondo oscuro).
-  `zero-dock.mjs`, `zero-light.mjs`, `zero-music-fit.mjs`, `zero-pomodoro.mjs`, `zero-silence.mjs`,
+  `zero-dock.mjs`, `zero-light.mjs`, `zero-music-fit.mjs`, `zero-music-mini.mjs`, `zero-pomodoro.mjs`, `zero-silence.mjs`,
   `zero-sounds.mjs`, `zero-lobo.mjs`, `zero-stats.mjs`, `zero-logros.mjs`, `zero-cofre.mjs`, `zero-notas.mjs`, `zero-reparto.mjs`, `zero-estudio.mjs`, `zero-spotify.mjs`, `zero-sol.mjs`, `zero-material.mjs`, `zero-ia-texto.mjs`, `zero-ia-flujo.mjs`, `zero-ia-protocolo.mjs` y
   `zero-config.sys.mjs` son puros y se prueban con Node. Los `zero-ia-*` y `zero-asistente` son el asistente (ver
   «El asistente», abajo). El pomodoro, el silencio y los sonidos son
