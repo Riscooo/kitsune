@@ -1708,6 +1708,10 @@
   animation: zero-break-in var(--zero-t-move) var(--zero-calm) both;
 }
 :root[zero-full] :is(#zero-break, #zero-blocked) { inset: 0; border-radius: 0; }
+/* En una pestaña vacía, la isla y el perfil van en el centro: con el cristal del descanso estricto encima salían por
+   delante. Se quedan debajo, desenfocados como la web. */
+#main-window[zero][zero-empty]:has(> body > #zero-break) #navigator-toolbox { z-index: 2 !important; }
+:root[zero][zero-empty]:has(> body > #zero-break) #zero-empty-profile { z-index: 2; }
 @keyframes zero-break-in { from { opacity: 0; transform: scale(.985); filter: blur(6px); } }
 /* (Al irse, zero-pomodoro lo funde; antes desaparecía de golpe.) Con el movimiento suave, sin zoom. */
 :root[zero-motion="soft"] #zero-break { animation-name: zero-pomo-break-in; }
