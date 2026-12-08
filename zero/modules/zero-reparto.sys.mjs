@@ -80,7 +80,11 @@ export function colocar(win, { vivo = false, animar = true } = {}) {
   // Estirando la columna que comparten, los dos a la vez.
   if (st.reparto?.forma === 'pila' && st.tirando && datos.ia && datos.notas) datos.ia.ancho = datos.notas.ancho = datos[st.tirando].ancho;
   const r = repartir(datos);
-  const anima = animar && !vivo && !!st.reparto && animates(win);
+  // Si lo que ha cambiado es el tamaño de la ventana (lo avisan también el bloc y el asistente), todo sigue al momento:
+  // animar en cada evento de «resize» haría parpadear la web.
+  const tam = `${win.innerWidth}x${win.innerHeight}`, otroTam = st.tam && st.tam !== tam;
+  st.tam = tam;
+  const anima = animar && !vivo && !otroTam && !!st.reparto && animates(win);
   // Dónde estaban los paneles abiertos que siguen abiertos (para que viajen o se fundan al cambiar de sitio).
   const antes = new Map();
   if (anima) for (const [nombre, p] of st.paneles) if (r[nombre] && st.reparto[nombre] && !p.panel.hasAttribute('oculto')) antes.set(p.panel, p.panel.getBoundingClientRect());
